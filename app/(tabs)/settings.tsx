@@ -1,0 +1,174 @@
+import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import React from "react";
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAppData } from "@/context/AppDataContext";
+import { useTheme } from "@/context/ThemeContext";
+
+type ThemeMode = "light" | "dark" | "system";
+
+const THEME_OPTIONS: { value: ThemeMode; label: string; icon: "sun" | "moon" | "monitor" }[] = [
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
+  { value: "system", label: "System", icon: "monitor" },
+];
+
+interface MenuItemProps {
+  icon: string;
+  label: string;
+  subtitle?: string;
+  onPress: () => void;
+  badge?: string;
+  badgeColor?: string;
+}
+
+function MenuItem({ icon, label, subtitle, onPress, badge, badgeColor }: MenuItemProps) {
+  const { colors } = useTheme();
+  return (
+    <TouchableOpacity
+      onPress={() => { Haptics.selectionAsync(); onPress(); }}
+      style={[styles.menuItem, { borderBottomColor: colors.border }]}
+      activeOpacity={0.7}
+    >
+      <View style={[styles.menuIcon, { backgroundColor: `${colors.primary}18` }]}>
+        <Feather name={icon as any} size={18} color={colors.primary} />
+      </View>
+      <View style={styles.menuText}>
+        <Text style={[styles.menuLabel, { color: colors.foreground }]}>{label}</Text>
+        {subtitle && <Text style={[styles.menuSub, { color: colors.mutedForeground }]}>{subtitle}</Text>}
+      </View>
+      {badge && (
+        <View style={[styles.badge, { backgroundColor: badgeColor ?? colors.primary }]}>
+          <Text style={styles.badgeText}>{badge}</Text>
+        </View>
+      )}
+      <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+    </TouchableOpacity>
+  );
+}
+
+export default function SettingsScreen() {
+  const { colors, mode, setMode, isDark } = useTheme();
+  const { data, getActivePolicies } = useAppData();
+  const insets = useSafeAreaInsets();
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const activePolicies = getActivePolicies();
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+        <Text style={styles.headerTitle}>Settings</Text>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Theme */}
+        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>APPEARANCE</Text>
+          <View style={styles.themeRow}>
+            {THEME_OPTIONS.map((t) => {
+              const isActive = mode === t.value;
+              return (
+                <TouchableOpacity
+                  key={t.value}
+                  onPress={() => { Haptics.selectionAsync(); setMode(t.value); }}
+                  style={[styles.themePill, {
+                    backgroundColor: isActive ? colors.primary : colors.secondary,
+                    borderColor: isActive ? colors.primary : colors.border,
+                  }]}
+                  activeOpacity={0.8}
+                >
+                  <Feather name={t.icon} size={15} color={isActive ? "#fff" : colors.foreground} />
+                  <Text style={[styles.themePillText, { color: isActive ? "#fff" : colors.foreground }]}>{t.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={[styles.themeNote, { color: colors.mutedForeground }]}>
+            Currently: {isDark ? "Dark" : "Light"} mode
+          </Text>
+        </View>
+
+        {/* Data managers */}
+        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>DATA MANAGEMENT</Text>
+          <MenuItem
+            icon="package"
+            label="Product Manager"
+            subtitle={`${data.products.length} products`}
+            onPress={() => router.push("/settings/products")}
+          />
+          <MenuItem
+            icon="percent"
+            label="Category Manager"
+            subtitle="Edit discount rates per category"
+            onPress={() => router.push("/settings/categories")}
+          />
+          <MenuItem
+            icon="star"
+            label="ABS Manager"
+            subtitle="Advance Booking Scheme policies"
+            onPress={() => router.push("/settings/abs")}
+            badge={activePolicies.length > 0 ? `${activePolicies.length} active` : undefined}
+            badgeColor="#b8860b"
+          />
+          <MenuItem
+            icon="hard-drive"
+            label="Backup Manager"
+            subtitle="Export / Import all data"
+            onPress={() => router.push("/settings/backup")}
+          />
+        </View>
+
+        {/* About */}
+        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>ABOUT</Text>
+          <View style={styles.aboutRow}>
+            <View style={[styles.logo, { backgroundColor: colors.primary }]}>
+              <Text style={styles.logoText}>OD</Text>
+            </View>
+            <View>
+              <Text style={[styles.aboutTitle, { color: colors.foreground }]}>Order Dost</Text>
+              <Text style={[styles.aboutSub, { color: colors.mutedForeground }]}>Naya Sawera Pesticides</Text>
+              <Text style={[styles.aboutVersion, { color: colors.mutedForeground }]}>v2.0.0</Text>
+            </View>
+          </View>
+          <Text style={[styles.aboutDesc, { color: colors.mutedForeground }]}>
+            Calculate pesticide orders with category-based discounts and ABS policies. Generate formatted SMS for your supplier.
+          </Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { paddingHorizontal: 16, paddingBottom: 14 },
+  headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
+  scroll: { padding: 14, gap: 14 },
+  section: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
+  sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 1.2 },
+  themeRow: { flexDirection: "row", gap: 8 },
+  themePill: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5 },
+  themePillText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  themeNote: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  menuItem: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, gap: 12 },
+  menuIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  menuText: { flex: 1 },
+  menuLabel: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  menuSub: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 1 },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100 },
+  badgeText: { color: "#fff", fontSize: 11, fontFamily: "Inter_700Bold" },
+  aboutRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  logo: { width: 50, height: 50, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  logoText: { color: "#F9E219", fontSize: 18, fontFamily: "Inter_700Bold" },
+  aboutTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
+  aboutSub: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  aboutVersion: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  aboutDesc: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20 },
+});

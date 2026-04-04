@@ -1,0 +1,436 @@
+import { ABSPolicy, useAppData } from "@/context/AppDataContext";
+import { useTheme } from "@/context/ThemeContext";
+import { confirmAction } from "@/utils/confirm";
+import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import React, { useState } from "react";
+import {
+  FlatList,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+function genId() {
+  return Date.now().toString() + Math.random().toString(36).substr(2, 8);
+}
+
+function formatDate(iso: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function isPolicyExpired(policy: ABSPolicy): boolean {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const end = new Date(policy.endDate);
+  end.setHours(23, 59, 59, 999);
+  return today > end;
+}
+
+function isPolicyActive(policy: ABSPolicy): boolean {
+  if (!policy.active) return false;
+  if (isPolicyExpired(policy)) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(policy.startDate);
+  start.setHours(0, 0, 0, 0);
+  return today >= start;
+}
+
+const BLANK: ABSPolicy = {
+  id: "",
+  name: "",
+  startDate: new Date().toISOString().split("T")[0],
+  endDate: "",
+  active: true,
+  extraDiscountPercent: 5,
+  productCodes: [],
+};
+
+export default function ABSManagerScreen() {
+  const { colors } = useTheme();
+  const { data, addABSPolicy, updateABSPolicy, deleteABSPolicy } = useAppData();
+  const insets = useSafeAreaInsets();
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const [editPolicy, setEditPolicy] = useState<ABSPolicy | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const [form, setForm] = useState<ABSPolicy>({ ...BLANK });
+  // Draft string for decimal input — avoids parseFloat cutting off "5." mid-typing
+  const [discountDraft, setDiscountDraft] = useState("5");
+  const [productSearch, setProductSearch] = useState("");
+  const [saveError, setSaveError] = useState("");
+
+  const openNew = () => {
+    setForm({ ...BLANK, id: genId() });
+    setDiscountDraft(BLANK.extraDiscountPercent.toString());
+    setSaveError("");
+    setIsNew(true);
+    setEditPolicy({} as ABSPolicy);
+    setProductSearch("");
+  };
+
+  const openEdit = (p: ABSPolicy) => {
+    setForm({ ...p });
+    setDiscountDraft(p.extraDiscountPercent.toString());
+    setSaveError("");
+    setIsNew(false);
+    setEditPolicy(p);
+    setProductSearch("");
+  };
+
+  const handleDiscountChange = (v: string) => {
+    // Allow digits, one decimal point, empty string
+    const cleaned = v.replace(/[^0-9.]/g, "");
+    const parts = cleaned.split(".");
+    const sanitized = parts.length > 2 ? parts[0] + "." + parts.slice(1).join("") : cleaned;
+    setDiscountDraft(sanitized);
+    const parsed = parseFloat(sanitized);
+    if (!isNaN(parsed)) {
+      setForm((f) => ({ ...f, extraDiscountPercent: parsed }));
+    }
+  };
+
+  const handleSave = () => {
+    if (!form.name.trim()) { setSaveError("Policy name is required."); return; }
+    if (!form.startDate || !form.endDate) { setSaveError("Start and end dates are required."); return; }
+    const disc = parseFloat(discountDraft);
+    if (isNaN(disc) || disc <= 0) { setSaveError("Extra discount must be a number greater than 0."); return; }
+    setSaveError("");
+    const finalForm = { ...form, extraDiscountPercent: disc };
+    if (isNew) {
+      addABSPolicy(finalForm);
+    } else {
+      updateABSPolicy(finalForm);
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setEditPolicy(null);
+  };
+
+  const handleDelete = (p: ABSPolicy) => {
+    confirmAction(
+      "Delete Policy",
+      `Remove "${p.name}"? This cannot be undone.`,
+      () => {
+        deleteABSPolicy(p.id);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      },
+      "Delete"
+    );
+  };
+
+  const toggleToggle = (p: ABSPolicy) => {
+    Haptics.selectionAsync();
+    updateABSPolicy({ ...p, active: !p.active });
+  };
+
+  const toggleProduct = (code: string) => {
+    Haptics.selectionAsync();
+    const codes = form.productCodes.includes(code)
+      ? form.productCodes.filter((c) => c !== code)
+      : [...form.productCodes, code];
+    setForm({ ...form, productCodes: codes });
+  };
+
+  const filteredProducts = data.products.filter(
+    (p) =>
+      productSearch === "" ||
+      p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
+      p.code.includes(productSearch)
+  );
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 8 }]}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Feather name="arrow-left" size={22} color="#fff" />
+        </TouchableOpacity>
+        <View style={styles.headerTitle}>
+          <Text style={styles.headerTitleText}>ABS Manager</Text>
+          <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>Advance Booking Scheme policies</Text>
+        </View>
+        <TouchableOpacity onPress={openNew} style={[styles.addBtn, { backgroundColor: "#FFFFFF22" }]}>
+          <Feather name="plus" size={20} color="#fff" />
+        </TouchableOpacity>
+      </View>
+
+      {data.absPolicies.length === 0 ? (
+        <View style={styles.empty}>
+          <Feather name="star" size={52} color={colors.mutedForeground} />
+          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No ABS policies yet</Text>
+          <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+            Create policies for advance booking schemes
+          </Text>
+          <TouchableOpacity onPress={openNew} style={[styles.createBtn, { backgroundColor: colors.primary }]}>
+            <Feather name="plus" size={18} color="#fff" />
+            <Text style={styles.createBtnText}>Create Policy</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <FlatList
+          data={data.absPolicies}
+          keyExtractor={(p) => p.id}
+          renderItem={({ item }) => {
+            const expired = isPolicyExpired(item);
+            const active = isPolicyActive(item);
+            const statusLabel = expired ? "Expired" : active ? "Active" : item.active ? "Not started" : "Inactive";
+            const statusColor = expired ? colors.destructive : active ? colors.success : colors.mutedForeground;
+
+            return (
+              <View style={[styles.policyCard, { backgroundColor: colors.card, borderColor: active ? colors.accent : colors.border, borderWidth: active ? 2 : 1 }]}>
+                <View style={styles.policyTop}>
+                  <View style={styles.policyInfo}>
+                    <Text style={[styles.policyName, { color: colors.foreground }]}>{item.name}</Text>
+                    <View style={styles.statusRow}>
+                      <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+                      <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
+                      {expired && <Text style={[styles.expiredNote, { color: colors.destructive }]}> · Auto-deactivated</Text>}
+                    </View>
+                  </View>
+                  <View style={styles.policyTopRight}>
+                    <Switch
+                      value={item.active && !expired}
+                      onValueChange={() => { if (!expired) toggleToggle(item); }}
+                      disabled={expired}
+                      trackColor={{ false: colors.border, true: colors.primary }}
+                      thumbColor="#fff"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.policyDetails}>
+                  <View style={[styles.discountBubble, { backgroundColor: "#F9E21922" }]}>
+                    <Text style={[styles.discountText, { color: "#b8860b" }]}>+{item.extraDiscountPercent}% extra</Text>
+                  </View>
+                  <Text style={[styles.dateRange, { color: colors.mutedForeground }]}>
+                    {formatDate(item.startDate)} → {formatDate(item.endDate)}
+                  </Text>
+                </View>
+
+                <Text style={[styles.productCount, { color: colors.mutedForeground }]}>
+                  {item.productCodes.length > 0 ? `${item.productCodes.length} products in policy` : "No specific products — applies to all"}
+                </Text>
+
+                <View style={styles.policyActions}>
+                  <TouchableOpacity onPress={() => openEdit(item)} style={[styles.actionBtn, { backgroundColor: `${colors.primary}18` }]}>
+                    <Feather name="edit-2" size={15} color={colors.primary} />
+                    <Text style={[styles.actionBtnText, { color: colors.primary }]}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => handleDelete(item)} style={[styles.actionBtn, { backgroundColor: `${colors.destructive}18` }]}>
+                    <Feather name="trash-2" size={15} color={colors.destructive} />
+                    <Text style={[styles.actionBtnText, { color: colors.destructive }]}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          }}
+          contentContainerStyle={[styles.list, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+
+      {/* Edit / New Modal */}
+      <Modal visible={editPolicy !== null} animationType="slide" presentationStyle="pageSheet">
+        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+          <View style={[styles.modalHeader, { backgroundColor: colors.primary }]}>
+            <TouchableOpacity onPress={() => setEditPolicy(null)}>
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>{isNew ? "New Policy" : "Edit Policy"}</Text>
+            <TouchableOpacity onPress={handleSave}>
+              <Text style={styles.modalSaveText}>Save</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
+            {saveError !== "" && (
+              <View style={[styles.errorBox, { backgroundColor: `${colors.destructive}15`, borderColor: colors.destructive }]}>
+                <Feather name="alert-circle" size={14} color={colors.destructive} />
+                <Text style={[styles.errorText, { color: colors.destructive }]}>{saveError}</Text>
+              </View>
+            )}
+
+            <View style={[styles.formGroup, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.formField}>
+                <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Policy Name *</Text>
+                <TextInput
+                  value={form.name}
+                  onChangeText={(v) => setForm({ ...form, name: v })}
+                  style={[styles.fieldInput, { color: colors.foreground, borderColor: colors.border }]}
+                  placeholder="e.g. Kharif Season 2025"
+                  placeholderTextColor={colors.mutedForeground}
+                />
+              </View>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={styles.formField}>
+                <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Extra Discount %</Text>
+                <TextInput
+                  value={discountDraft}
+                  onChangeText={handleDiscountChange}
+                  keyboardType="decimal-pad"
+                  style={[styles.fieldInput, { color: colors.foreground, borderColor: colors.border }]}
+                  placeholder="e.g. 5.25"
+                  placeholderTextColor={colors.mutedForeground}
+                  selectTextOnFocus
+                />
+              </View>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={styles.formField}>
+                <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Start Date (YYYY-MM-DD) *</Text>
+                <TextInput
+                  value={form.startDate}
+                  onChangeText={(v) => setForm({ ...form, startDate: v })}
+                  style={[styles.fieldInput, { color: colors.foreground, borderColor: colors.border }]}
+                  placeholder="2025-01-01"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="numbers-and-punctuation"
+                />
+              </View>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={styles.formField}>
+                <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>End Date (YYYY-MM-DD) *</Text>
+                <TextInput
+                  value={form.endDate}
+                  onChangeText={(v) => setForm({ ...form, endDate: v })}
+                  style={[styles.fieldInput, { color: colors.foreground, borderColor: colors.border }]}
+                  placeholder="2025-12-31"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="numbers-and-punctuation"
+                />
+              </View>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={styles.switchRow}>
+                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Active</Text>
+                <Switch
+                  value={form.active}
+                  onValueChange={(v) => setForm({ ...form, active: v })}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor="#fff"
+                />
+              </View>
+            </View>
+
+            <View style={[styles.formGroup, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
+                PRODUCTS IN POLICY ({form.productCodes.length} selected)
+              </Text>
+              <Text style={[styles.helpText, { color: colors.mutedForeground }]}>
+                Leave empty to apply to ALL products. Select specific products to limit the policy.
+              </Text>
+              <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <Feather name="search" size={14} color={colors.mutedForeground} />
+                <TextInput
+                  placeholder="Search products..."
+                  placeholderTextColor={colors.mutedForeground}
+                  value={productSearch}
+                  onChangeText={setProductSearch}
+                  style={[styles.searchInput, { color: colors.foreground }]}
+                />
+              </View>
+              {filteredProducts.slice(0, 40).map((product) => {
+                const isSelected = form.productCodes.includes(product.code);
+                return (
+                  <TouchableOpacity
+                    key={product.code}
+                    onPress={() => toggleProduct(product.code)}
+                    style={[styles.productOption, {
+                      backgroundColor: isSelected ? `${colors.primary}15` : "transparent",
+                      borderColor: isSelected ? colors.primary : colors.border,
+                    }]}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[styles.productCheckbox, {
+                      backgroundColor: isSelected ? colors.primary : "transparent",
+                      borderColor: isSelected ? colors.primary : colors.mutedForeground,
+                    }]}>
+                      {isSelected && <Feather name="check" size={12} color="#fff" />}
+                    </View>
+                    <View style={styles.productOptionInfo}>
+                      <Text style={[styles.productOptionName, { color: colors.foreground }]} numberOfLines={1}>
+                        {product.name}
+                      </Text>
+                      <Text style={[styles.productOptionCode, { color: colors.mutedForeground }]}>
+                        #{product.code} · {product.category}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+              {filteredProducts.length > 40 && (
+                <Text style={[styles.moreText, { color: colors.mutedForeground }]}>
+                  Showing 40 of {filteredProducts.length} — refine search to see more
+                </Text>
+              )}
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingBottom: 12, gap: 10 },
+  backBtn: { padding: 4 },
+  headerTitle: { flex: 1 },
+  headerTitleText: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
+  headerSub: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  addBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  list: { padding: 14 },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 32 },
+  emptyTitle: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  emptyText: { fontSize: 15, fontFamily: "Inter_400Regular", textAlign: "center" },
+  createBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, marginTop: 6 },
+  createBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  policyCard: { borderRadius: 16, padding: 16, gap: 10 },
+  policyTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  policyInfo: { flex: 1, gap: 4 },
+  policyName: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  statusText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  expiredNote: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  policyTopRight: {},
+  policyDetails: { flexDirection: "row", alignItems: "center", gap: 10 },
+  discountBubble: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100 },
+  discountText: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  dateRange: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  productCount: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  policyActions: { flexDirection: "row", gap: 10 },
+  actionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 9, borderRadius: 10 },
+  actionBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  modalContainer: { flex: 1 },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16 },
+  modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
+  modalCancelText: { color: "#FFFFFFBB", fontSize: 15, fontFamily: "Inter_500Medium" },
+  modalSaveText: { color: "#F9E219", fontSize: 15, fontFamily: "Inter_700Bold" },
+  modalContent: { padding: 16, gap: 14 },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, borderWidth: 1, padding: 12 },
+  errorText: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium" },
+  formGroup: { borderRadius: 14, borderWidth: 1, padding: 16, gap: 12 },
+  formField: { gap: 6 },
+  fieldLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.5 },
+  helpText: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  fieldInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: "Inter_400Regular" },
+  divider: { height: 1 },
+  switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  searchBox: { flexDirection: "row", alignItems: "center", borderRadius: 10, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8, gap: 8 },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  productOption: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1 },
+  productCheckbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  productOptionInfo: { flex: 1 },
+  productOptionName: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  productOptionCode: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  moreText: { fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center", paddingVertical: 8 },
+});
