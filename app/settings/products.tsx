@@ -221,7 +221,7 @@ export default function ProductManagerScreen() {
                 <Text style={[styles.productPackSize, { color: colors.mutedForeground }]}>{item.packSize}</Text>
               </View>
               <Text style={[styles.productPrice, { color: colors.primary }]}>
-                ₨ {(item.pricePerPack * (Number(item.packSize) || 1)).toLocaleString("en-PK")} / ctn
+                ₨ {item.pricePerPack.toLocaleString("en-PK")} / pack
               </Text>
             </View>
             <View style={styles.productActions}>

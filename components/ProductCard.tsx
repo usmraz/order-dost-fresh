@@ -1,12 +1,12 @@
+import { CategoryBadge } from "@/components/CategoryBadge";
+import { Product } from "@/constants/defaultData";
+import { useAppData } from "@/context/AppDataContext";
+import { CashType, PaymentMode } from "@/context/OrderContext";
+import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { CategoryBadge } from "@/components/CategoryBadge";
-import { Product } from "@/constants/defaultData";
-import { PaymentMode, CashType } from "@/context/OrderContext";
-import { useTheme } from "@/context/ThemeContext";
-import { useAppData } from "@/context/AppDataContext";
 
 interface Props {
   product: Product;
@@ -44,7 +44,7 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
   }
 
   const cartonListPrice = product.pricePerPack * (Number(product.packSize) || 1);
-  const netPrice = cartonListPrice * (1 - discountRate / 100);
+  const netPackPrice = product.pricePerPack * (1 - discountRate / 100);
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -103,15 +103,15 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
 
       <View style={[styles.footer, { borderTopColor: colors.border }]}>
         <View style={styles.priceBlock}>
-          <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>List</Text>
-          <Text style={[styles.strikePrice, { color: colors.mutedForeground }]}>{fmt(cartonListPrice)}</Text>
+          <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>Price / Pack</Text>
+          <Text style={[styles.strikePrice, { color: colors.mutedForeground }]}>{fmt(product.pricePerPack)}</Text>
         </View>
         <View style={[styles.discountBubble, { backgroundColor: `${colors.primary}18` }]}>
           <Text style={[styles.discountText, { color: colors.primary }]}>{discountRate}% OFF</Text>
         </View>
         <View style={styles.priceBlock}>
-          <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>Net/Ctn</Text>
-          <Text style={[styles.netPrice, { color: colors.primary }]}>{fmt(netPrice)}</Text>
+          <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>Net / Pack</Text>
+          <Text style={[styles.netPrice, { color: colors.primary }]}>{fmt(netPackPrice)}</Text>
         </View>
       </View>
       <Text style={[styles.packSize, { color: colors.mutedForeground }]}>{product.packSize}</Text>

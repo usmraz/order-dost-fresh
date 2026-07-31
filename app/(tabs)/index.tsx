@@ -131,16 +131,30 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
             <Text style={[styles.addCardCode, { color: colors.mutedForeground }]}>#{product.code}</Text>
           </View>
         </View>
-        <TouchableOpacity onPress={onCancel} style={styles.addCardClose}>
-          <Feather name="x" size={18} color={colors.mutedForeground} />
-        </TouchableOpacity>
+        <View style={styles.addCardHeaderActions}>
+          <TouchableOpacity
+            onPress={handleConfirm}
+            disabled={packsError !== ""}
+            style={[
+              styles.addQuickBtn,
+              { backgroundColor: colors.primary, opacity: packsError ? 0.5 : 1 },
+            ]}
+            activeOpacity={0.85}
+          >
+            <Feather name={isEdit ? "check" : "plus"} size={14} color="#fff" />
+            <Text style={styles.addQuickBtnText}>{isEdit ? "Update" : "Add"}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onCancel} style={styles.addCardClose}>
+            <Feather name="x" size={18} color={colors.mutedForeground} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Price / discount info */}
       <View style={[styles.addCardRow, { borderTopColor: colors.border }]}>
         <View style={styles.addCardInfoCol}>
-          <Text style={[styles.addCardInfoLabel, { color: colors.mutedForeground }]}>List / Ctn</Text>
-          <Text style={[styles.addCardInfoVal, { color: colors.foreground }]}>{fmt(cartonListPrice)}</Text>
+          <Text style={[styles.addCardInfoLabel, { color: colors.mutedForeground }]}>List / Pack</Text>
+          <Text style={[styles.addCardInfoVal, { color: colors.foreground }]}>{fmt(product.pricePerPack)}</Text>
         </View>
         <View style={styles.addCardInfoCol}>
           <Text style={[styles.addCardInfoLabel, { color: colors.mutedForeground }]}>Base Disc</Text>
@@ -248,7 +262,6 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
                 {
                   color: colors.foreground,
                   borderColor: packsError ? colors.destructive : colors.border,
-                  width: 72,
                 },
               ]}
             />
@@ -277,19 +290,6 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
         </View>
       </View>
 
-      {/* Confirm button — disabled when packs error exists */}
-      <TouchableOpacity
-        onPress={handleConfirm}
-        disabled={packsError !== ""}
-        style={[
-          styles.confirmBtn,
-          { backgroundColor: colors.primary, opacity: packsError ? 0.5 : 1 },
-        ]}
-        activeOpacity={0.85}
-      >
-        <Feather name={isEdit ? "check" : "plus"} size={16} color="#fff" />
-        <Text style={styles.confirmBtnText}>{isEdit ? "Update Item" : "Add to Order"}</Text>
-      </TouchableOpacity>
     </View>
   );
 }
@@ -708,8 +708,8 @@ const styles = StyleSheet.create({
   qtyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   qtyLabel: { fontSize: 13, fontFamily: "Inter_500Medium", flex: 1, paddingRight: 8 },
   qtyStepper: { flexDirection: "row", alignItems: "center", gap: 8 },
-  qtyBtn: { width: 38, height: 38, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  qtyInput: { width: 72, height: 38, borderRadius: 10, borderWidth: 1, textAlign: "center", fontSize: 16, fontFamily: "Inter_700Bold" },
+  qtyBtn: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  qtyInput: { width: 72, minHeight: 44, borderRadius: 10, borderWidth: 1, textAlign: "center", fontSize: 18, fontFamily: "Inter_700Bold", paddingVertical: 10, paddingHorizontal: 4 },
   packsError: { fontSize: 11, fontFamily: "Inter_500Medium", paddingHorizontal: 4 },
 
   // Add card totals
@@ -719,8 +719,9 @@ const styles = StyleSheet.create({
   addCardTotalVal: { fontSize: 12, fontFamily: "Inter_500Medium" },
   addCardFinalLabel: { fontSize: 14, fontFamily: "Inter_700Bold" },
   addCardFinalVal: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  confirmBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12, borderRadius: 12 },
-  confirmBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
+  addCardHeaderActions: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  addQuickBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  addQuickBtnText: { color: "#fff", fontSize: 13, fontFamily: "Inter_700Bold" },
 
   // Order item card
   orderCard: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 12, borderWidth: 1, padding: 12 },
