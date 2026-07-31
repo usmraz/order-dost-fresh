@@ -18,7 +18,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -40,31 +40,43 @@ interface AddItemCardProps {
 function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddItemCardProps) {
   const { colors } = useTheme();
   const { state } = useOrder();
-  const { data, getActivePolicies, getEffectiveABSDiscount } = useAppData();
+  const { data, getActivePolicies } = useAppData();
+
   const packSize = Number(product.packSize) || 0;
   const [qtyText, setQtyText] = useState(initialQty.toString());
   const [packsText, setPacksText] = useState(
     packSize > 0 ? String(initialQty * packSize) : ""
   );
+  const [packsError, setPacksError] = useState("");
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(state.selectedAbsPolicyId);
 
   const qty = Math.max(1, parseInt(qtyText, 10) || 1);
 
-  // When cartons change, sync packs display
+  // When cartons change → sync packs display
   const handleCtnsChange = (v: string) => {
     setQtyText(v);
     const ctns = parseInt(v, 10);
     if (!isNaN(ctns) && ctns > 0 && packSize > 0) {
       setPacksText(String(ctns * packSize));
+      setPacksError("");
     }
   };
 
-  // When packs change, sync cartons (ceiling division)
+  // When packs change → only update cartons if evenly divisible
   const handlePacksChange = (v: string) => {
     setPacksText(v);
     const packs = parseInt(v, 10);
-    if (!isNaN(packs) && packs > 0 && packSize > 0) {
-      setQtyText(String(Math.ceil(packs / packSize)));
+    if (v === "" || isNaN(packs)) {
+      setPacksError("");
+      return;
+    }
+    if (packSize > 0 && packs % packSize !== 0) {
+      setPacksError(`Must be a multiple of ${packSize} (= whole cartons)`);
+    } else if (packs > 0 && packSize > 0) {
+      setPacksError("");
+      setQtyText(String(packs / packSize));
+    } else {
+      setPacksError("");
     }
   };
 
@@ -82,24 +94,22 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
   const autoPolicy = eligiblePolicies.length === 1 ? eligiblePolicies[0] : null;
   const effectivePolicyId = hasMultiplePolicies ? selectedPolicyId : autoPolicy?.id ?? null;
 
-  // Calculate discount for preview
+  // Discount calculation
   const baseRates = data.categoryDiscounts[product.category] ?? { Cash: 0, BG: 0, Credit: 0 };
   const baseRate = baseRates[state.paymentMode === "Cash" ? "Cash" : state.paymentMode];
 
   let absRate = 0;
-  let absLabel = "";
   if (state.paymentMode === "Cash" && effectivePolicyId) {
     const pol = eligiblePolicies.find((p) => p.id === effectivePolicyId);
-    if (pol) { absRate = pol.extraDiscountPercent; absLabel = pol.name; }
+    if (pol) absRate = pol.extraDiscountPercent;
   } else if (state.paymentMode === "Cash" && autoPolicy) {
     absRate = autoPolicy.extraDiscountPercent;
-    absLabel = autoPolicy.name;
   }
 
   const totalDiscountRate = baseRate + absRate;
   const grossValue = cartonListPrice * qty;
   const netValue = grossValue * (1 - totalDiscountRate / 100);
-  const whtAmount = netValue * state.whtRate / 100;
+  const whtAmount = (netValue * state.whtRate) / 100;
   const finalValue = netValue + whtAmount;
 
   const handleConfirm = () => {
@@ -109,7 +119,8 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
 
   return (
     <View style={[styles.addCard, { backgroundColor: colors.card, borderColor: colors.primary }]}>
-      {/* Product info row */}
+
+      {/* Product info */}
       <View style={styles.addCardHeader}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.addCardName, { color: colors.foreground }]} numberOfLines={2}>
@@ -125,7 +136,7 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
         </TouchableOpacity>
       </View>
 
-      {/* Price info */}
+      {/* Price / discount info */}
       <View style={[styles.addCardRow, { borderTopColor: colors.border }]}>
         <View style={styles.addCardInfoCol}>
           <Text style={[styles.addCardInfoLabel, { color: colors.mutedForeground }]}>List / Ctn</Text>
@@ -183,7 +194,7 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
         </View>
       )}
 
-      {/* Quantity stepper — Cartons */}
+      {/* Quantity — Cartons */}
       <View style={styles.qtyRow}>
         <Text style={[styles.qtyLabel, { color: colors.mutedForeground }]}>Quantity (ctns)</Text>
         <View style={styles.qtyStepper}>
@@ -192,7 +203,7 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
               Haptics.selectionAsync();
               const next = Math.max(1, qty - 1);
               setQtyText(String(next));
-              if (packSize > 0) setPacksText(String(next * packSize));
+              if (packSize > 0) { setPacksText(String(next * packSize)); setPacksError(""); }
             }}
             style={[styles.qtyBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
           >
@@ -210,7 +221,7 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
               Haptics.selectionAsync();
               const next = qty + 1;
               setQtyText(String(next));
-              if (packSize > 0) setPacksText(String(next * packSize));
+              if (packSize > 0) { setPacksText(String(next * packSize)); setPacksError(""); }
             }}
             style={[styles.qtyBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
           >
@@ -219,20 +230,34 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
         </View>
       </View>
 
-      {/* Packs entry — linked to cartons via packSize */}
+      {/* Quantity — Packs (linked, with validation) */}
       {packSize > 0 && (
-        <View style={styles.qtyRow}>
-          <Text style={[styles.qtyLabel, { color: colors.mutedForeground }]}>
-            Qty in Packs{" "}
-            <Text style={{ fontSize: 10 }}>(1 ctn = {product.packSize} packs)</Text>
-          </Text>
-          <TextInput
-            value={packsText}
-            onChangeText={handlePacksChange}
-            keyboardType="numeric"
-            selectTextOnFocus
-            style={[styles.qtyInput, { color: colors.foreground, borderColor: colors.border, width: 70 }]}
-          />
+        <View style={{ gap: 4 }}>
+          <View style={styles.qtyRow}>
+            <Text style={[styles.qtyLabel, { color: colors.mutedForeground }]}>
+              Qty in Packs{" "}
+              <Text style={{ fontSize: 10 }}>(1 ctn = {product.packSize} packs)</Text>
+            </Text>
+            <TextInput
+              value={packsText}
+              onChangeText={handlePacksChange}
+              keyboardType="numeric"
+              selectTextOnFocus
+              style={[
+                styles.qtyInput,
+                {
+                  color: colors.foreground,
+                  borderColor: packsError ? colors.destructive : colors.border,
+                  width: 72,
+                },
+              ]}
+            />
+          </View>
+          {packsError !== "" && (
+            <Text style={[styles.packsError, { color: colors.destructive }]}>
+              ⚠ {packsError}
+            </Text>
+          )}
         </View>
       )}
 
@@ -252,10 +277,14 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
         </View>
       </View>
 
-      {/* Confirm button */}
+      {/* Confirm button — disabled when packs error exists */}
       <TouchableOpacity
         onPress={handleConfirm}
-        style={[styles.confirmBtn, { backgroundColor: colors.primary }]}
+        disabled={packsError !== ""}
+        style={[
+          styles.confirmBtn,
+          { backgroundColor: colors.primary, opacity: packsError ? 0.5 : 1 },
+        ]}
         activeOpacity={0.85}
       >
         <Feather name={isEdit ? "check" : "plus"} size={16} color="#fff" />
@@ -280,10 +309,10 @@ function OrderItemCard({ item, isEditing, onEdit, onDelete, onConfirmEdit, onCan
   const { state } = useOrder();
   const { data, getEffectiveABSDiscount } = useAppData();
 
-  const { grossValue, discountRate, netValue } = calculateItemTotal(
+  const { discountRate, netValue } = calculateItemTotal(
     item, state, data.categoryDiscounts, data.absPolicies, getEffectiveABSDiscount
   );
-  const whtAmount = netValue * state.whtRate / 100;
+  const whtAmount = (netValue * state.whtRate) / 100;
   const finalValue = netValue + whtAmount;
 
   if (isEditing) {
@@ -300,11 +329,9 @@ function OrderItemCard({ item, isEditing, onEdit, onDelete, onConfirmEdit, onCan
 
   return (
     <View style={[styles.orderCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <View style={styles.orderCardLeft}>
-        <TouchableOpacity onPress={onEdit} style={[styles.orderCardIconBtn, { backgroundColor: `${colors.primary}18` }]}>
-          <Feather name="edit-2" size={14} color={colors.primary} />
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity onPress={onEdit} style={[styles.orderCardIconBtn, { backgroundColor: `${colors.primary}18` }]}>
+        <Feather name="edit-2" size={14} color={colors.primary} />
+      </TouchableOpacity>
       <View style={styles.orderCardMid}>
         <Text style={[styles.orderCardName, { color: colors.foreground }]} numberOfLines={1}>
           {item.product.name}
@@ -338,7 +365,6 @@ export default function NewOrderScreen() {
   const [whtInput, setWhtInput] = useState(state.whtRate.toString());
   const searchRef = useRef<TextInput>(null);
 
-  // Search results — only show when search has text
   const searchResults = useMemo(() => {
     if (search.trim().length === 0) return [];
     return data.products.filter((p) =>
@@ -349,7 +375,6 @@ export default function NewOrderScreen() {
 
   const showSearchResults = search.trim().length > 0 && selectedProduct === null;
 
-  // Order totals
   const { netTotal, whtAmount, finalAmount } = useMemo(() =>
     calculateOrderTotal(state, data.categoryDiscounts, data.absPolicies, getEffectiveABSDiscount),
     [state, data]
@@ -363,10 +388,7 @@ export default function NewOrderScreen() {
 
   const handleAddItem = (qty: number, policyId: string | null) => {
     if (!selectedProduct) return;
-    if (policyId) {
-      setAbsPolicy(policyId);
-      // ensure cashType is ABS when policy selected
-    }
+    if (policyId) setAbsPolicy(policyId);
     const existing = state.items.find((i) => i.product.code === selectedProduct.code);
     if (existing) {
       setQuantity(selectedProduct.code, qty);
@@ -504,10 +526,9 @@ export default function NewOrderScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 90 }
+          { paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 90 },
         ]}
       >
-
         {/* ── Search Results ── */}
         {showSearchResults && (
           <View style={[styles.searchResultsBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -553,7 +574,7 @@ export default function NewOrderScreen() {
           </View>
         )}
 
-        {/* ── Add Item Card (inline, shown when product selected) ── */}
+        {/* ── Add Item Card ── */}
         {selectedProduct && (
           <View style={styles.section}>
             <AddItemCard
@@ -602,7 +623,7 @@ export default function NewOrderScreen() {
           </View>
         )}
 
-        {/* ── Empty state when nothing in cart and no search ── */}
+        {/* ── Empty state ── */}
         {state.items.length === 0 && search.trim().length === 0 && (
           <View style={styles.emptyState}>
             <Feather name="shopping-cart" size={44} color={colors.mutedForeground} />
@@ -612,7 +633,6 @@ export default function NewOrderScreen() {
             </Text>
           </View>
         )}
-
       </ScrollView>
     </View>
   );
@@ -632,7 +652,7 @@ const styles = StyleSheet.create({
   finalAmountValue: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#F9E219" },
   clearBtn: { padding: 6 },
 
-  // Payment + WHT row
+  // Payment + WHT
   paymentWhtRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   paymentModes: { flex: 1, flexDirection: "row", gap: 6 },
   modePill: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 10 },
@@ -642,17 +662,14 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 6,
   },
   whtLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#FFFFFFBB" },
-  whtInput: {
-    fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff",
-    minWidth: 32, textAlign: "center", padding: 0,
-  },
+  whtInput: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff", minWidth: 32, textAlign: "center", padding: 0 },
   whtPct: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#FFFFFFBB" },
 
-  // Search
+  // Search bar
   searchBox: { flexDirection: "row", alignItems: "center", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, gap: 8 },
   searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: "#fff" },
 
-  // Scroll
+  // Scroll / layout
   scrollContent: { padding: 14, gap: 14 },
   section: { gap: 10 },
   sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 1 },
@@ -687,15 +704,13 @@ const styles = StyleSheet.create({
   policyChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100, borderWidth: 1 },
   policyChipText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
 
-  // Qty stepper
+  // Qty
   qtyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  qtyLabel: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  qtyLabel: { fontSize: 13, fontFamily: "Inter_500Medium", flex: 1, paddingRight: 8 },
   qtyStepper: { flexDirection: "row", alignItems: "center", gap: 8 },
-  qtyBtn: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  qtyInput: {
-    width: 52, height: 34, borderRadius: 10, borderWidth: 1,
-    textAlign: "center", fontSize: 16, fontFamily: "Inter_700Bold",
-  },
+  qtyBtn: { width: 38, height: 38, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  qtyInput: { width: 72, height: 38, borderRadius: 10, borderWidth: 1, textAlign: "center", fontSize: 16, fontFamily: "Inter_700Bold" },
+  packsError: { fontSize: 11, fontFamily: "Inter_500Medium", paddingHorizontal: 4 },
 
   // Add card totals
   addCardTotals: { borderRadius: 10, borderWidth: 1, padding: 10, gap: 4 },
@@ -704,18 +719,11 @@ const styles = StyleSheet.create({
   addCardTotalVal: { fontSize: 12, fontFamily: "Inter_500Medium" },
   addCardFinalLabel: { fontSize: 14, fontFamily: "Inter_700Bold" },
   addCardFinalVal: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  confirmBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 8, paddingVertical: 12, borderRadius: 12,
-  },
+  confirmBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12, borderRadius: 12 },
   confirmBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
 
   // Order item card
-  orderCard: {
-    flexDirection: "row", alignItems: "center", gap: 10,
-    borderRadius: 12, borderWidth: 1, padding: 12,
-  },
-  orderCardLeft: {},
+  orderCard: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 12, borderWidth: 1, padding: 12 },
   orderCardMid: { flex: 1 },
   orderCardName: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   orderCardSub: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },

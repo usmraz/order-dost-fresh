@@ -1,9 +1,13 @@
+import { CategoryBadge } from "@/components/CategoryBadge";
+import { CATEGORIES, Category, Product } from "@/constants/defaultData";
+import { useAppData } from "@/context/AppDataContext";
+import { useTheme } from "@/context/ThemeContext";
+import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
   FlatList,
   Modal,
   Platform,
@@ -15,10 +19,6 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CategoryBadge } from "@/components/CategoryBadge";
-import { CATEGORIES, Category, Product } from "@/constants/defaultData";
-import { useAppData } from "@/context/AppDataContext";
-import { useTheme } from "@/context/ThemeContext";
 
 function genId() {
   return Date.now().toString() + Math.random().toString(36).substr(2, 6);
@@ -32,6 +32,8 @@ const BLANK_PRODUCT: Omit<Product, "code"> & { code: string } = {
   pricePerPack: 0,
 };
 
+const ALL_CATEGORIES = [null, ...CATEGORIES] as (Category | null)[];
+
 export default function ProductManagerScreen() {
   const { colors } = useTheme();
   const { data, updateProduct, addProduct, deleteProduct } = useAppData();
@@ -39,9 +41,11 @@ export default function ProductManagerScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState<Category | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [form, setForm] = useState<Product>(BLANK_PRODUCT as Product);
+  const [saveError, setSaveError] = useState("");
 
   const filtered = data.products.filter((p) => {
     const matchesSearch = search === "" || p.name.toLowerCase().includes(search.toLowerCase()) || p.code.includes(search);
@@ -53,24 +57,27 @@ export default function ProductManagerScreen() {
     setForm({ ...p });
     setEditProduct(p);
     setIsNew(false);
+    setSaveError("");
   };
 
   const openNew = () => {
     setForm({ code: genId().slice(-8), name: "", category: "Core", packSize: "", pricePerPack: 0 });
     setIsNew(true);
     setEditProduct({} as Product);
+    setSaveError("");
   };
 
   const handleSave = () => {
     if (!form.name.trim() || !form.code.trim()) {
-      Alert.alert("Missing Fields", "Product name and code are required.");
+      setSaveError("Product name and code are required.");
       return;
     }
+    if (isNew && data.products.some((p) => p.code === form.code)) {
+      setSaveError("A product with this code already exists.");
+      return;
+    }
+    setSaveError("");
     if (isNew) {
-      if (data.products.some((p) => p.code === form.code)) {
-        Alert.alert("Duplicate Code", "A product with this code already exists.");
-        return;
-      }
       addProduct(form);
     } else {
       updateProduct(form);
@@ -80,16 +87,21 @@ export default function ProductManagerScreen() {
   };
 
   const handleDelete = (p: Product) => {
-    Alert.alert("Delete Product", `Remove "${p.name}"?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete", style: "destructive", onPress: () => {
-          deleteProduct(p.code);
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-        }
+    confirmAction(
+      "Delete Product",
+      `Remove "${p.name}"? This cannot be undone.`,
+      () => {
+        deleteProduct(p.code);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       },
-    ]);
+      "Delete"
+    );
   };
+
+  const selectedLabel = catFilter ?? "All Categories";
+  const catCount = catFilter
+    ? data.products.filter((p) => p.category === catFilter).length
+    : data.products.length;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -106,9 +118,10 @@ export default function ProductManagerScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Search */}
-      <View style={[styles.searchBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+      {/* Search + Category dropdown row — always visible */}
+      <View style={[styles.filterBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        {/* Search box */}
+        <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border, flex: 1 }]}>
           <Feather name="search" size={15} color={colors.mutedForeground} />
           <TextInput
             placeholder="Search name or code..."
@@ -117,28 +130,83 @@ export default function ProductManagerScreen() {
             onChangeText={setSearch}
             style={[styles.searchInput, { color: colors.foreground }]}
           />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch("")}>
+              <Feather name="x" size={15} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          )}
         </View>
+
+        {/* Category dropdown trigger */}
+        <TouchableOpacity
+          onPress={() => { Haptics.selectionAsync(); setDropdownOpen((v) => !v); }}
+          style={[styles.dropdownTrigger, {
+            backgroundColor: catFilter ? colors.primary : colors.background,
+            borderColor: catFilter ? colors.primary : colors.border,
+          }]}
+          activeOpacity={0.8}
+        >
+          <Feather name="filter" size={14} color={catFilter ? "#fff" : colors.mutedForeground} />
+          <Text style={[styles.dropdownTriggerText, { color: catFilter ? "#fff" : colors.foreground }]} numberOfLines={1}>
+            {catFilter ? catFilter.split(" ")[0] : "All"}
+          </Text>
+          <Feather name={dropdownOpen ? "chevron-up" : "chevron-down"} size={14} color={catFilter ? "#fff" : colors.mutedForeground} />
+        </TouchableOpacity>
       </View>
 
-      {/* Category filter */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={[styles.catBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}
-        contentContainerStyle={styles.catContent}
-      >
-        {[null, ...CATEGORIES].map((cat) => (
-          <TouchableOpacity
-            key={cat ?? "all"}
-            onPress={() => setCatFilter(cat as Category | null)}
-            style={[styles.catPill, { backgroundColor: catFilter === cat ? colors.primary : colors.secondary, borderColor: catFilter === cat ? colors.primary : colors.border }]}
-          >
-            <Text style={[styles.catPillText, { color: catFilter === cat ? "#fff" : colors.foreground }]}>
-              {cat ?? "All"}
-            </Text>
+      {/* Dropdown list — shown below filter bar when open */}
+      {dropdownOpen && (
+        <View style={[styles.dropdownList, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {ALL_CATEGORIES.map((cat) => {
+            const count = cat
+              ? data.products.filter((p) => p.category === cat).length
+              : data.products.length;
+            const isSelected = catFilter === cat;
+            return (
+              <TouchableOpacity
+                key={cat ?? "all"}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setCatFilter(cat);
+                  setDropdownOpen(false);
+                }}
+                style={[
+                  styles.dropdownItem,
+                  { borderBottomColor: colors.border },
+                  isSelected && { backgroundColor: `${colors.primary}12` },
+                ]}
+                activeOpacity={0.7}
+              >
+                <Text style={[
+                  styles.dropdownItemText,
+                  { color: isSelected ? colors.primary : colors.foreground },
+                ]}>
+                  {cat ?? "All Categories"}
+                </Text>
+                <Text style={[styles.dropdownItemCount, { color: colors.mutedForeground }]}>
+                  {count}
+                </Text>
+                {isSelected && (
+                  <Feather name="check" size={15} color={colors.primary} />
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
+      {/* Active filter indicator */}
+      {catFilter && (
+        <View style={[styles.activeFilter, { backgroundColor: `${colors.primary}12`, borderBottomColor: colors.border }]}>
+          <Text style={[styles.activeFilterText, { color: colors.primary }]}>
+            Filtered: {catFilter} ({catCount})
+          </Text>
+          <TouchableOpacity onPress={() => setCatFilter(null)} style={styles.clearFilter}>
+            <Feather name="x" size={13} color={colors.primary} />
+            <Text style={[styles.clearFilterText, { color: colors.primary }]}>Clear</Text>
           </TouchableOpacity>
-        ))}
-      </ScrollView>
+        </View>
+      )}
 
       <FlatList
         data={filtered}
@@ -169,6 +237,7 @@ export default function ProductManagerScreen() {
         contentContainerStyle={[styles.list, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={styles.empty}>
             <Feather name="package" size={36} color={colors.mutedForeground} />
@@ -177,7 +246,7 @@ export default function ProductManagerScreen() {
         }
       />
 
-      {/* Edit Modal */}
+      {/* Edit / Add Modal */}
       <Modal visible={editProduct !== null} animationType="slide" presentationStyle="pageSheet">
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { backgroundColor: colors.primary }]}>
@@ -190,6 +259,14 @@ export default function ProductManagerScreen() {
             </TouchableOpacity>
           </View>
           <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
+
+            {saveError !== "" && (
+              <View style={[styles.errorBox, { backgroundColor: `${colors.destructive}15`, borderColor: colors.destructive }]}>
+                <Feather name="alert-circle" size={14} color={colors.destructive} />
+                <Text style={[styles.errorText, { color: colors.destructive }]}>{saveError}</Text>
+              </View>
+            )}
+
             <View style={[styles.formGroup, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.formField}>
                 <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Product Code *</Text>
@@ -275,13 +352,27 @@ const styles = StyleSheet.create({
   headerTitleText: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium" },
   addBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  searchBar: { paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1 },
+
+  // Filter bar — search + dropdown in one row
+  filterBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, gap: 10 },
   searchBox: { flexDirection: "row", alignItems: "center", borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 9, gap: 8 },
   searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
-  catBar: { borderBottomWidth: 1 },
-  catContent: { paddingHorizontal: 14, paddingVertical: 8, gap: 8, flexDirection: "row" },
-  catPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100, borderWidth: 1 },
-  catPillText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  dropdownTrigger: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9 },
+  dropdownTriggerText: { fontSize: 13, fontFamily: "Inter_600SemiBold", maxWidth: 80 },
+
+  // Dropdown list
+  dropdownList: { borderBottomWidth: 1, borderTopWidth: 0, borderLeftWidth: 0, borderRightWidth: 0, zIndex: 10 },
+  dropdownItem: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, gap: 10 },
+  dropdownItemText: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium" },
+  dropdownItemCount: { fontSize: 12, fontFamily: "Inter_400Regular", minWidth: 28, textAlign: "right" },
+
+  // Active filter strip
+  activeFilter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 7, borderBottomWidth: 1 },
+  activeFilterText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  clearFilter: { flexDirection: "row", alignItems: "center", gap: 4 },
+  clearFilterText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+
+  // Product list
   list: { padding: 14 },
   productRow: { borderRadius: 14, borderWidth: 1, padding: 14, flexDirection: "row", alignItems: "flex-start", gap: 10 },
   productInfo: { flex: 1, gap: 4 },
@@ -294,6 +385,8 @@ const styles = StyleSheet.create({
   actionBtn: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   empty: { alignItems: "center", justifyContent: "center", paddingTop: 60, gap: 10 },
   emptyText: { fontSize: 15, fontFamily: "Inter_500Medium" },
+
+  // Modal
   modalContainer: { flex: 1 },
   modalHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16 },
   modalTitle: { flex: 1, textAlign: "center", fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
@@ -302,6 +395,8 @@ const styles = StyleSheet.create({
   modalSaveBtn: { padding: 4 },
   modalSaveText: { color: "#F9E219", fontSize: 15, fontFamily: "Inter_700Bold" },
   modalContent: { padding: 16, gap: 14 },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, borderWidth: 1, padding: 12 },
+  errorText: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium" },
   formGroup: { borderRadius: 14, borderWidth: 1, padding: 16, gap: 12 },
   formField: { gap: 6 },
   fieldLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.5 },

@@ -1,20 +1,20 @@
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { CATEGORIES, Category } from "@/constants/defaultData";
+import { useAppData } from "@/context/AppDataContext";
+import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CATEGORIES, Category } from "@/constants/defaultData";
-import { useAppData } from "@/context/AppDataContext";
-import { useTheme } from "@/context/ThemeContext";
 
 // Store draft as strings so decimal input works correctly
 interface DraftRates {
@@ -88,7 +88,7 @@ export default function CategoryManagerScreen() {
         </View>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollViewCompat
         contentContainerStyle={[styles.scroll, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -206,7 +206,7 @@ export default function CategoryManagerScreen() {
             Changes apply to new orders only — archived orders retain their original rates.
           </Text>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
     </View>
   );
 }

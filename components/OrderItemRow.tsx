@@ -1,11 +1,11 @@
+import { CategoryBadge } from "@/components/CategoryBadge";
+import { useAppData } from "@/context/AppDataContext";
+import { calculateItemTotal, OrderItem, OrderState } from "@/context/OrderContext";
+import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { CategoryBadge } from "@/components/CategoryBadge";
-import { calculateItemTotal, OrderItem, OrderState } from "@/context/OrderContext";
-import { useTheme } from "@/context/ThemeContext";
-import { useAppData } from "@/context/AppDataContext";
 
 interface Props {
   item: OrderItem;
@@ -104,8 +104,8 @@ const styles = StyleSheet.create({
   removeBtn: { padding: 4 },
   bottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   qtyContainer: { flexDirection: "row", alignItems: "center", gap: 6 },
-  qtyBtn: { width: 32, height: 32, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  qtyInput: { width: 44, height: 32, borderRadius: 10, borderWidth: 1, textAlign: "center", fontSize: 15, fontFamily: "Inter_700Bold" },
+  qtyBtn: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  qtyInput: { width: 68, height: 36, borderRadius: 10, borderWidth: 1, textAlign: "center", fontSize: 15, fontFamily: "Inter_700Bold" },
   ctnsLabel: { fontSize: 12, fontFamily: "Inter_500Medium" },
   valueBlock: { alignItems: "flex-end" },
   discountRow: { flexDirection: "row", alignItems: "center", gap: 6 },

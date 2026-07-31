@@ -1,3 +1,4 @@
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { ABSPolicy, useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
@@ -9,13 +10,12 @@ import {
   FlatList,
   Modal,
   Platform,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -252,7 +252,7 @@ export default function ABSManagerScreen() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
+          <KeyboardAwareScrollViewCompat contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
             {saveError !== "" && (
               <View style={[styles.errorBox, { backgroundColor: `${colors.destructive}15`, borderColor: colors.destructive }]}>
                 <Feather name="alert-circle" size={14} color={colors.destructive} />
@@ -372,7 +372,7 @@ export default function ABSManagerScreen() {
                 </Text>
               )}
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollViewCompat>
         </View>
       </Modal>
     </View>

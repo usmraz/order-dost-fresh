@@ -118,12 +118,114 @@ export function calculateOrderTotal(
   return { grossTotal, totalDiscount, netTotal, whtAmount, finalAmount };
 }
 
+export interface SMSGroup {
+  label: string;        // e.g. "ABS · Kharif Policy", "Cash", "BG", "Credit"
+  policyId: string | null;
+  policyName: string | null;
+  smsText: string;
+  items: OrderItem[];
+}
+
+/**
+ * Splits order items into SMS groups:
+ * - BG / Credit: always 1 group, all items together
+ * - Cash: grouped by effective ABS policy (one group per policy + one group for no-ABS items)
+ */
+export function generateSMSGroups(
+  state: OrderState,
+  absPolicies: ABSPolicy[],
+  getActivePolicies: () => ABSPolicy[]
+): SMSGroup[] {
+  if (state.items.length === 0) return [];
+
+  const itemsStr = (items: OrderItem[]) =>
+    items.map((i) => `${i.product.code} ${i.quantity}`).join(",");
+
+  // BG and Credit — single SMS, no ABS logic
+  if (state.paymentMode === "BG") {
+    return [{
+      label: "BG Order",
+      policyId: null,
+      policyName: null,
+      smsText: `BG ${itemsStr(state.items)}`,
+      items: state.items,
+    }];
+  }
+
+  if (state.paymentMode === "Credit") {
+    return [{
+      label: "Credit Order",
+      policyId: null,
+      policyName: null,
+      smsText: `CR ${itemsStr(state.items)}`,
+      items: state.items,
+    }];
+  }
+
+  // Cash — group by ABS policy per item
+  const activePolicies = getActivePolicies();
+
+  // Map: policyId (or "none") → { policy, items[] }
+  const groups = new Map<string, { policyId: string | null; policyName: string | null; items: OrderItem[] }>();
+
+  for (const item of state.items) {
+    // Find eligible policies for this product
+    const eligible = activePolicies.filter(
+      (p) => p.productCodes.length === 0 || p.productCodes.includes(item.product.code)
+    );
+
+    if (eligible.length === 0) {
+      // No ABS — goes in plain Cash group
+      const key = "none";
+      if (!groups.has(key)) groups.set(key, { policyId: null, policyName: null, items: [] });
+      groups.get(key)!.items.push(item);
+    } else {
+      // Pick the best policy for this item (highest extra discount)
+      const best = eligible.reduce((max, p) =>
+        p.extraDiscountPercent > max.extraDiscountPercent ? p : max
+      );
+      const key = best.id;
+      if (!groups.has(key)) groups.set(key, { policyId: best.id, policyName: best.name, items: [] });
+      groups.get(key)!.items.push(item);
+    }
+  }
+
+  // Convert map to SMSGroup array
+  const result: SMSGroup[] = [];
+
+  for (const [key, group] of groups.entries()) {
+    if (key === "none") {
+      // Plain cash SMS
+      result.push({
+        label: "Cash Order",
+        policyId: null,
+        policyName: null,
+        smsText: itemsStr(group.items),
+        items: group.items,
+      });
+    } else {
+      // ABS SMS
+      const suffix = group.policyName ? ` [${group.policyName}]` : "";
+      result.push({
+        label: `ABS · ${group.policyName ?? "Policy"}`,
+        policyId: group.policyId,
+        policyName: group.policyName,
+        smsText: `ABS ${itemsStr(group.items)}${suffix}`,
+        items: group.items,
+      });
+    }
+  }
+
+  return result;
+}
+
+// Keep for backward compatibility
 export function generateSMS(
   state: OrderState,
   absPolicyName?: string
 ): string {
   if (state.items.length === 0) return "";
-  const itemsStr = state.items.map((item) => `${item.product.code} ${item.quantity}`).join(", ");
+  const itemsStr = state.items.map((item) => `${item.product.code} ${item.quantity}`).join(",");
   if (state.paymentMode === "BG") return `BG ${itemsStr}`;
   if (state.paymentMode === "Credit") return `CR ${itemsStr}`;
   if (state.paymentMode === "Cash" && state.cashType === "ABS") {

@@ -1,3 +1,6 @@
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { useAppData } from "@/context/AppDataContext";
+import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -6,17 +9,14 @@ import React, { useState } from "react";
 import {
   Alert,
   Platform,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAppData } from "@/context/AppDataContext";
-import { useTheme } from "@/context/ThemeContext";
 
 export default function BackupManagerScreen() {
   const { colors } = useTheme();
@@ -113,7 +113,7 @@ export default function BackupManagerScreen() {
         </View>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollViewCompat
         contentContainerStyle={[styles.scroll, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
         showsVerticalScrollIndicator={false}
       >
@@ -215,7 +215,7 @@ export default function BackupManagerScreen() {
             Importing replaces ALL current data. Always export a backup before importing.
           </Text>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
     </View>
   );
 }
