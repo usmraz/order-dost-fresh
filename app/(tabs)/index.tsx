@@ -48,7 +48,12 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
     packSize > 0 ? String(initialQty * packSize) : ""
   );
   const [packsError, setPacksError] = useState("");
-  const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(state.selectedAbsPolicyId);
+
+  // Init from existing item's policy if editing
+  const existingItem = state.items.find((i) => i.product.code === product.code);
+  const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(
+    existingItem?.absPolicyId ?? null
+  );
 
   const qty = Math.max(1, parseInt(qtyText, 10) || 1);
 
@@ -90,9 +95,8 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
       : [],
     [activePolicies, product.code, state.paymentMode]
   );
-  const hasMultiplePolicies = eligiblePolicies.length > 1;
-  const autoPolicy = eligiblePolicies.length === 1 ? eligiblePolicies[0] : null;
-  const effectivePolicyId = hasMultiplePolicies ? selectedPolicyId : autoPolicy?.id ?? null;
+  const hasEligiblePolicies = eligiblePolicies.length > 0;
+  const effectivePolicyId = selectedPolicyId;
 
   // Discount calculation
   const baseRates = data.categoryDiscounts[product.category] ?? { Cash: 0, BG: 0, Credit: 0 };
@@ -102,8 +106,6 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
   if (state.paymentMode === "Cash" && effectivePolicyId) {
     const pol = eligiblePolicies.find((p) => p.id === effectivePolicyId);
     if (pol) absRate = pol.extraDiscountPercent;
-  } else if (state.paymentMode === "Cash" && autoPolicy) {
-    absRate = autoPolicy.extraDiscountPercent;
   }
 
   const totalDiscountRate = baseRate + absRate;
@@ -172,15 +174,15 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
         </View>
       </View>
 
-      {/* Multi-policy selector */}
-      {hasMultiplePolicies && (
+      {/* Policy selector — shown whenever product has eligible ABS policies */}
+      {hasEligiblePolicies && (
         <View style={styles.policyPickerSection}>
           <Text style={[styles.policyPickerLabel, { color: colors.mutedForeground }]}>
-            Multiple ABS policies available — select one:
+            ABS Policy
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <TouchableOpacity
-              onPress={() => setSelectedPolicyId(null)}
+              onPress={() => { Haptics.selectionAsync(); setSelectedPolicyId(null); }}
               style={[styles.policyChip, {
                 backgroundColor: !selectedPolicyId ? colors.primary : colors.secondary,
                 borderColor: !selectedPolicyId ? colors.primary : colors.border,
@@ -315,6 +317,10 @@ function OrderItemCard({ item, isEditing, onEdit, onDelete, onConfirmEdit, onCan
   const whtAmount = (netValue * state.whtRate) / 100;
   const finalValue = netValue + whtAmount;
 
+  const policyName = item.absPolicyId
+    ? data.absPolicies.find((p) => p.id === item.absPolicyId)?.name
+    : null;
+
   if (isEditing) {
     return (
       <AddItemCard
@@ -338,6 +344,7 @@ function OrderItemCard({ item, isEditing, onEdit, onDelete, onConfirmEdit, onCan
         </Text>
         <Text style={[styles.orderCardSub, { color: colors.mutedForeground }]}>
           #{item.product.code} · {item.quantity} ctn · {discountRate}% off
+          {policyName ? ` · ${policyName}` : ""}
         </Text>
       </View>
       <View style={styles.orderCardRight}>
@@ -354,7 +361,7 @@ function OrderItemCard({ item, isEditing, onEdit, onDelete, onConfirmEdit, onCan
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function NewOrderScreen() {
   const { colors } = useTheme();
-  const { state, addItem, removeItem, setQuantity, setPaymentMode, setAbsPolicy, setWhtRate, clearOrder } = useOrder();
+  const { state, addItem, removeItem, setQuantity, setQuantityAndPolicy, setPaymentMode, setAbsPolicy, setWhtRate, clearOrder } = useOrder();
   const { data, getEffectiveABSDiscount } = useAppData();
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -388,13 +395,12 @@ export default function NewOrderScreen() {
 
   const handleAddItem = (qty: number, policyId: string | null) => {
     if (!selectedProduct) return;
-    if (policyId) setAbsPolicy(policyId);
     const existing = state.items.find((i) => i.product.code === selectedProduct.code);
     if (existing) {
-      setQuantity(selectedProduct.code, qty);
+      setQuantityAndPolicy(selectedProduct.code, qty, policyId);
     } else {
       addItem(selectedProduct);
-      setTimeout(() => setQuantity(selectedProduct.code, qty), 0);
+      setTimeout(() => setQuantityAndPolicy(selectedProduct.code, qty, policyId), 0);
     }
     setSelectedProduct(null);
     setSearch("");
@@ -403,8 +409,7 @@ export default function NewOrderScreen() {
 
   const handleEditItem = (qty: number, policyId: string | null) => {
     if (!editingCode) return;
-    if (policyId) setAbsPolicy(policyId);
-    setQuantity(editingCode, qty);
+    setQuantityAndPolicy(editingCode, qty, policyId);
     setEditingCode(null);
   };
 
