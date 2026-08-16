@@ -35,11 +35,11 @@ interface SMSCardProps {
   total: number;
   phone: string;
   onSendSMS: (text: string) => void;
-  onWhatsApp: (text: string) => void;
+
   onShare: (text: string) => void;
 }
 
-function SMSGroupCard({ group, index, total, phone, onSendSMS, onWhatsApp, onShare }: SMSCardProps) {
+function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCardProps) {
   const { colors } = useTheme();
   const [copied, setCopied] = useState(false);
 
@@ -108,14 +108,7 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onWhatsApp, onSha
           <Feather name="message-square" size={15} color="#fff" />
           <Text style={styles.actionText}>SMS</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => onWhatsApp(group.smsText)}
-          style={[styles.actionBtn, { backgroundColor: "#25D366" }]}
-          activeOpacity={0.85}
-        >
-          <Feather name="send" size={15} color="#fff" />
-          <Text style={styles.actionText}>WhatsApp</Text>
-        </TouchableOpacity>
+        
         <TouchableOpacity
           onPress={() => onShare(group.smsText)}
           style={[styles.actionBtn, { backgroundColor: colors.secondary, borderWidth: 1, borderColor: colors.border }]}
@@ -200,14 +193,7 @@ export default function SMSScreen() {
     );
   };
 
-  const handleWhatsApp = (text: string) => {
-    if (!checkPhone()) return;
-    doArchive();
-    const clean = phone.replace(/[^0-9]/g, "");
-    Linking.openURL(`https://wa.me/${clean}?text=${encodeURIComponent(text)}`).catch(() =>
-      confirmAction("Error", "WhatsApp not installed.", () => {}, "OK")
-    );
-  };
+  
 
   const handleShare = async (text: string) => {
     doArchive();
@@ -288,7 +274,6 @@ export default function SMSScreen() {
             total={smsGroups.length}
             phone={phone}
             onSendSMS={handleSendSMS}
-            onWhatsApp={handleWhatsApp}
             onShare={handleShare}
           />
         ))}

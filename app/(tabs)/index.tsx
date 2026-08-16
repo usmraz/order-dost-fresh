@@ -4,6 +4,7 @@ import { useAppData } from "@/context/AppDataContext";
 import {
   calculateItemTotal,
   calculateOrderTotal,
+  OrderItem,
   useOrder,
 } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -49,11 +50,19 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
   );
   const [packsError, setPacksError] = useState("");
 
-  // Init from existing item's policy if editing
-  const existingItem = state.items.find((i) => i.product.code === product.code);
-  const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(
-    existingItem?.absPolicyId ?? null
+  // ABS detection — computed before selectedPolicyId so we can use it as default
+  const activePolicies = useMemo(() => getActivePolicies(), [data.absPolicies]);
+  const eligiblePolicies = useMemo(() =>
+    state.paymentMode === "Cash"
+      ? activePolicies.filter((p) => p.productCodes.length === 0 || p.productCodes.includes(product.code))
+      : [],
+    [activePolicies, product.code, state.paymentMode]
   );
+
+  // Init policy: use existing item's policy if editing, auto-select if only 1 eligible, else null
+  const existingItem = state.items.find((i) => i.product.code === product.code);
+  const defaultPolicyId = existingItem?.absPolicyId ?? (eligiblePolicies.length === 1 ? eligiblePolicies[0].id : null);
+  const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(defaultPolicyId);
 
   const qty = Math.max(1, parseInt(qtyText, 10) || 1);
 
@@ -87,14 +96,6 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
 
   const cartonListPrice = product.pricePerPack * (packSize || 1);
 
-  // ABS detection for this product
-  const activePolicies = useMemo(() => getActivePolicies(), [data.absPolicies]);
-  const eligiblePolicies = useMemo(() =>
-    state.paymentMode === "Cash"
-      ? activePolicies.filter((p) => p.productCodes.length === 0 || p.productCodes.includes(product.code))
-      : [],
-    [activePolicies, product.code, state.paymentMode]
-  );
   const hasEligiblePolicies = eligiblePolicies.length > 0;
   const effectivePolicyId = selectedPolicyId;
 
@@ -298,7 +299,7 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
 
 // ── Order Item Card ───────────────────────────────────────────────────────────
 interface OrderItemCardProps {
-  item: { product: Product; quantity: number };
+  item: OrderItem;
   isEditing: boolean;
   onEdit: () => void;
   onDelete: () => void;
