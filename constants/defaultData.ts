@@ -36,6 +36,7 @@ export interface Product {
   category: Category;
   packSize: string;
   pricePerPack: number;
+  archived?: boolean;
 }
 
 export const DEFAULT_PRODUCTS: Product[] = [
@@ -124,19 +125,19 @@ export const DEFAULT_PRODUCTS: Product[] = [
 ];
 
 export const CATEGORY_COLORS: Record<Category, { bg: string; text: string; dot: string }> = {
-  Star: { bg: "#FFF8E1", text: "#F57F17", dot: "#F9A825" },
-  Core: { bg: "#E3F2FD", text: "#1565C0", dot: "#1976D2" },
-  "Strategic Growth Drivers": { bg: "#E8F5E9", text: "#2E7D32", dot: "#388E3C" },
-  "Non-Strategic": { bg: "#FCE4EC", text: "#880E4F", dot: "#C2185B" },
-  Complementary: { bg: "#EDE7F6", text: "#4527A0", dot: "#5E35B1" },
-  Commodity: { bg: "#EFEBE9", text: "#4E342E", dot: "#6D4C41" },
+  Star: { bg: "#F4EFE2", text: "#8A6D1B", dot: "#B89535" },
+  Core: { bg: "#EAF0F6", text: "#2C527A", dot: "#4A78A8" },
+  "Strategic Growth Drivers": { bg: "#E9F2EC", text: "#355E3B", dot: "#4f7942" },
+  "Non-Strategic": { bg: "#F4EAEF", text: "#7A3452", dot: "#A35274" },
+  Complementary: { bg: "#EFEBF5", text: "#5A3E7A", dot: "#7A5BA0" },
+  Commodity: { bg: "#EFECE9", text: "#5C4E46", dot: "#857369" },
 };
 
 export const CATEGORY_COLORS_DARK: Record<Category, { bg: string; text: string; dot: string }> = {
-  Star: { bg: "#3D2E00", text: "#FFD54F", dot: "#F9A825" },
-  Core: { bg: "#0D2137", text: "#64B5F6", dot: "#1976D2" },
-  "Strategic Growth Drivers": { bg: "#0D2514", text: "#81C784", dot: "#388E3C" },
-  "Non-Strategic": { bg: "#2D0A19", text: "#F48FB1", dot: "#C2185B" },
-  Complementary: { bg: "#160D35", text: "#B39DDB", dot: "#5E35B1" },
-  Commodity: { bg: "#1A1108", text: "#BCAAA4", dot: "#6D4C41" },
+  Star: { bg: "#2B2416", text: "#D9BD6C", dot: "#B89535" },
+  Core: { bg: "#172330", text: "#8BB0D6", dot: "#4A78A8" },
+  "Strategic Growth Drivers": { bg: "#17261B", text: "#8BB892", dot: "#4f7942" },
+  "Non-Strategic": { bg: "#2B1822", text: "#D18CA9", dot: "#A35274" },
+  Complementary: { bg: "#221A30", text: "#B69CD6", dot: "#7A5BA0" },
+  Commodity: { bg: "#24201D", text: "#B8ACA5", dot: "#857369" },
 };

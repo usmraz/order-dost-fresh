@@ -42,16 +42,18 @@ export function LicenseLock({ deviceId, reason, onRetry }: Props) {
         Please contact Naya Sawera to activate this device.
       </Text>
 
-      {reason === "Trial expired" && (
-        <Text style={styles.reason}>Your 10-day trial has expired.</Text>
-      )}
+      {reason ? (
+        <Text style={styles.reason}>
+          {reason === "Trial expired" ? "Your 10-day trial has expired." : reason}
+        </Text>
+      ) : null}
 
       <View style={styles.deviceBox}>
         <Text style={styles.deviceLabel}>Your Device ID</Text>
         <Text style={styles.deviceId} selectable>{deviceId}</Text>
         <TouchableOpacity onPress={handleCopy} style={styles.copyBtn} activeOpacity={0.8}>
-          <Feather name={copied ? "check" : "copy"} size={14} color={copied ? "#22c55e" : "#9ca3af"} />
-          <Text style={[styles.copyText, { color: copied ? "#22c55e" : "#9ca3af" }]}>
+          <Feather name={copied ? "check" : "copy"} size={14} color={copied ? "#4f7942" : "#9ca3af"} />
+          <Text style={[styles.copyText, { color: copied ? "#4f7942" : "#9ca3af" }]}>
             {copied ? "Copied!" : "Copy ID"}
           </Text>
         </TouchableOpacity>

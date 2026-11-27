@@ -1,6 +1,7 @@
 import { Category, CategoryDiscountRates, Product } from "@/constants/defaultData";
-import { ABSPolicy } from "@/context/AppDataContext";
-import React, { createContext, useCallback, useContext, useReducer } from "react";
+import type { ABSPolicy, DraftOrder } from "@/context/AppDataContext";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useCallback, useContext, useEffect, useReducer, useState } from "react";
 
 export type PaymentMode = "Cash" | "BG" | "Credit";
 export type CashType = "Regular" | "ABS";
@@ -13,13 +14,33 @@ export interface OrderItem {
   absPolicyId: string | null;
 }
 
+export interface RevisionInfo {
+  fromOrderId: string;
+  fromOrderDate: string;
+}
+
 export interface OrderState {
   items: OrderItem[];
   paymentMode: PaymentMode;
   cashType: CashType;
   selectedAbsPolicyId: string | null;
   whtRate: number;
+  revisedFrom: RevisionInfo | null;
+  activeDraftId: string | null;
 }
+
+export interface AutoDraftData {
+  items: OrderItem[];
+  paymentMode: PaymentMode;
+  cashType: CashType;
+  selectedAbsPolicyId: string | null;
+  whtRate: number;
+  revisedFrom: RevisionInfo | null;
+  activeDraftId: string | null;
+  updatedAt: string;
+}
+
+const AUTO_DRAFT_STORAGE_KEY = "order_dost_auto_draft_v1";
 
 type OrderAction =
   | { type: "ADD_ITEM"; product: Product }
@@ -31,6 +52,26 @@ type OrderAction =
   | { type: "SET_CASH_TYPE"; cashType: CashType }
   | { type: "SET_ABS_POLICY"; policyId: string | null }
   | { type: "SET_WHT_RATE"; rate: number }
+  | {
+      type: "LOAD_ORDER_FOR_REVISION";
+      items: OrderItem[];
+      paymentMode: PaymentMode;
+      cashType: CashType;
+      selectedAbsPolicyId: string | null;
+      whtRate: number;
+      revisedFrom: RevisionInfo;
+    }
+  | {
+      type: "LOAD_DRAFT";
+      items: OrderItem[];
+      paymentMode: PaymentMode;
+      cashType: CashType;
+      selectedAbsPolicyId: string | null;
+      whtRate: number;
+      revisedFrom: RevisionInfo | null;
+      activeDraftId: string | null;
+    }
+  | { type: "SET_ACTIVE_DRAFT_ID"; activeDraftId: string | null }
   | { type: "CLEAR_ORDER" };
 
 function orderReducer(state: OrderState, action: OrderAction): OrderState {
@@ -79,8 +120,30 @@ function orderReducer(state: OrderState, action: OrderAction): OrderState {
       return { ...state, selectedAbsPolicyId: action.policyId };
     case "SET_WHT_RATE":
       return { ...state, whtRate: action.rate };
+    case "LOAD_ORDER_FOR_REVISION":
+      return {
+        items: action.items,
+        paymentMode: action.paymentMode,
+        cashType: action.cashType,
+        selectedAbsPolicyId: action.selectedAbsPolicyId,
+        whtRate: action.whtRate,
+        revisedFrom: action.revisedFrom,
+        activeDraftId: null,
+      };
+    case "LOAD_DRAFT":
+      return {
+        items: action.items,
+        paymentMode: action.paymentMode,
+        cashType: action.cashType,
+        selectedAbsPolicyId: action.selectedAbsPolicyId,
+        whtRate: action.whtRate,
+        revisedFrom: action.revisedFrom,
+        activeDraftId: action.activeDraftId,
+      };
+    case "SET_ACTIVE_DRAFT_ID":
+      return { ...state, activeDraftId: action.activeDraftId };
     case "CLEAR_ORDER":
-      return { ...state, items: [] };
+      return { ...state, items: [], revisedFrom: null, activeDraftId: null };
     default:
       return state;
   }
@@ -134,6 +197,38 @@ export function calculateOrderTotal(
   const whtAmount = (netTotal * state.whtRate) / 100;
   const finalAmount = netTotal + whtAmount;
   return { grossTotal, totalDiscount, netTotal, whtAmount, finalAmount };
+}
+
+export function buildDraftOrder(
+  state: OrderState,
+  absPolicies: ABSPolicy[],
+  totals: { grossTotal: number; totalDiscount: number; netTotal: number }
+): DraftOrder {
+  const absItem = state.items.find((i) => i.absPolicyId);
+  const selectedPolicyId = absItem?.absPolicyId ?? state.selectedAbsPolicyId ?? null;
+  const isAbs = state.paymentMode === "Cash" && (state.cashType === "ABS" || !!absItem);
+  const absPolicyName = selectedPolicyId
+    ? absPolicies.find((p) => p.id === selectedPolicyId)?.name
+    : undefined;
+
+  return {
+    id: state.activeDraftId ?? Date.now().toString() + Math.random().toString(36).slice(2, 8),
+    date: new Date().toISOString(),
+    paymentMode: state.paymentMode,
+    cashType: isAbs ? "ABS" : state.cashType,
+    selectedAbsPolicyId: state.paymentMode === "Cash" ? selectedPolicyId : null,
+    absPolicyName,
+    whtRate: state.whtRate,
+    items: state.items.map((i) => ({
+      product: { ...i.product },
+      quantity: i.quantity,
+      absPolicyId: i.absPolicyId,
+    })),
+    grossTotal: totals.grossTotal,
+    totalDiscount: totals.totalDiscount,
+    netTotal: totals.netTotal,
+    revisedFrom: state.revisedFrom,
+  };
 }
 
 export interface SMSGroup {
@@ -250,11 +345,38 @@ interface OrderContextValue {
   setCashType: (cashType: CashType) => void;
   setAbsPolicy: (policyId: string | null) => void;
   setWhtRate: (rate: number) => void;
+  loadOrderForRevision: (payload: {
+    items: OrderItem[];
+    paymentMode: PaymentMode;
+    cashType: CashType;
+    selectedAbsPolicyId: string | null;
+    whtRate: number;
+    revisedFrom: RevisionInfo;
+  }) => void;
+  loadDraft: (payload: {
+    items: OrderItem[];
+    paymentMode: PaymentMode;
+    cashType: CashType;
+    selectedAbsPolicyId: string | null;
+    whtRate: number;
+    revisedFrom: RevisionInfo | null;
+    activeDraftId: string | null;
+  }) => void;
+  setActiveDraftId: (activeDraftId: string | null) => void;
+  markCartSavedAsDraft: (draftId: string) => void;
   clearOrder: () => void;
 }
 
 const OrderContext = createContext<OrderContextValue>({
-  state: { items: [], paymentMode: "Cash", cashType: "Regular", selectedAbsPolicyId: null, whtRate: DEFAULT_WHT_RATE },
+  state: {
+    items: [],
+    paymentMode: "Cash",
+    cashType: "Regular",
+    selectedAbsPolicyId: null,
+    whtRate: DEFAULT_WHT_RATE,
+    revisedFrom: null,
+    activeDraftId: null,
+  },
   addItem: () => {},
   removeItem: () => {},
   setQuantity: () => {},
@@ -264,6 +386,10 @@ const OrderContext = createContext<OrderContextValue>({
   setCashType: () => {},
   setAbsPolicy: () => {},
   setWhtRate: () => {},
+  loadOrderForRevision: () => {},
+  loadDraft: () => {},
+  setActiveDraftId: () => {},
+  markCartSavedAsDraft: () => {},
   clearOrder: () => {},
 });
 
@@ -274,7 +400,55 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     cashType: "Regular",
     selectedAbsPolicyId: null,
     whtRate: DEFAULT_WHT_RATE,
+    revisedFrom: null,
+    activeDraftId: null,
   });
+  const [persistentOrderReady, setPersistentOrderReady] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem(AUTO_DRAFT_STORAGE_KEY)
+      .then((raw) => {
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as AutoDraftData;
+            if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+              dispatch({
+                type: "LOAD_DRAFT",
+                items: parsed.items,
+                paymentMode: parsed.paymentMode ?? "Cash",
+                cashType: parsed.cashType ?? "Regular",
+                selectedAbsPolicyId: parsed.selectedAbsPolicyId ?? null,
+                whtRate: typeof parsed.whtRate === "number" ? parsed.whtRate : DEFAULT_WHT_RATE,
+                revisedFrom: parsed.revisedFrom ?? null,
+                activeDraftId: parsed.activeDraftId ?? null,
+              });
+            }
+          } catch {}
+        }
+      })
+      .finally(() => {
+        setPersistentOrderReady(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!persistentOrderReady) return;
+    if (state.items.length === 0) {
+      AsyncStorage.removeItem(AUTO_DRAFT_STORAGE_KEY).catch(() => {});
+      return;
+    }
+    const payload: AutoDraftData = {
+      items: state.items,
+      paymentMode: state.paymentMode,
+      cashType: state.cashType,
+      selectedAbsPolicyId: state.selectedAbsPolicyId,
+      whtRate: state.whtRate,
+      revisedFrom: state.revisedFrom,
+      activeDraftId: state.activeDraftId,
+      updatedAt: new Date().toISOString(),
+    };
+    AsyncStorage.setItem(AUTO_DRAFT_STORAGE_KEY, JSON.stringify(payload)).catch(() => {});
+  }, [state, persistentOrderReady]);
 
   const addItem = useCallback((product: Product) => dispatch({ type: "ADD_ITEM", product }), []);
   const removeItem = useCallback((code: string) => dispatch({ type: "REMOVE_ITEM", code }), []);
@@ -292,12 +466,48 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: "SET_ABS_POLICY", policyId }), []);
   const setWhtRate = useCallback((rate: number) =>
     dispatch({ type: "SET_WHT_RATE", rate }), []);
-  const clearOrder = useCallback(() => dispatch({ type: "CLEAR_ORDER" }), []);
+  const loadOrderForRevision = useCallback(
+    (payload: {
+      items: OrderItem[];
+      paymentMode: PaymentMode;
+      cashType: CashType;
+      selectedAbsPolicyId: string | null;
+      whtRate: number;
+      revisedFrom: RevisionInfo;
+    }) => dispatch({ type: "LOAD_ORDER_FOR_REVISION", ...payload }),
+    []
+  );
+  const loadDraft = useCallback(
+    (payload: {
+      items: OrderItem[];
+      paymentMode: PaymentMode;
+      cashType: CashType;
+      selectedAbsPolicyId: string | null;
+      whtRate: number;
+      revisedFrom: RevisionInfo | null;
+      activeDraftId: string | null;
+    }) => {
+      dispatch({ type: "LOAD_DRAFT", ...payload });
+    },
+    []
+  );
+  const setActiveDraftId = useCallback(
+    (activeDraftId: string | null) => dispatch({ type: "SET_ACTIVE_DRAFT_ID", activeDraftId }),
+    []
+  );
+  const markCartSavedAsDraft = useCallback((draftId: string) => {
+    dispatch({ type: "SET_ACTIVE_DRAFT_ID", activeDraftId: draftId });
+  }, []);
+  const clearOrder = useCallback(() => {
+    AsyncStorage.removeItem(AUTO_DRAFT_STORAGE_KEY).catch(() => {});
+    dispatch({ type: "CLEAR_ORDER" });
+  }, []);
 
   return (
     <OrderContext.Provider value={{
       state, addItem, removeItem, setQuantity, setItemPolicy, setQuantityAndPolicy,
-      setPaymentMode, setCashType, setAbsPolicy, setWhtRate, clearOrder,
+      setPaymentMode, setCashType, setAbsPolicy, setWhtRate, loadOrderForRevision, loadDraft,
+      setActiveDraftId, markCartSavedAsDraft, clearOrder,
     }}>
       {children}
     </OrderContext.Provider>

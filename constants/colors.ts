@@ -1,45 +1,45 @@
 const colors = {
   light: {
-    text: "#1a0a1f",
+    text: "#222222",
     tint: "#7A2B83",
 
     background: "#F8F5FA",
-    foreground: "#1a0a1f",
+    foreground: "#222222",
 
     card: "#FFFFFF",
-    cardForeground: "#1a0a1f",
+    cardForeground: "#222222",
 
-    primary: "#4f7942",
+    primary: "#7A2B83",
     primaryForeground: "#FFFFFF",
 
-    secondary: "#F2E8F5",
-    secondaryForeground: "#5a1f63",
+    secondary: "#F2EBF5",
+    secondaryForeground: "#7A2B83",
 
     muted: "#EDE5F0",
-    mutedForeground: "#7a6d80",
+    mutedForeground: "#6B6470",
 
     accent: "#F9E219",
-    accentForeground: "#1a0a1f",
+    accentForeground: "#222222",
 
     destructive: "#ef4444",
-    destructiveForeground: "#ffffff",
+    destructiveForeground: "#FFFFFF",
 
-    border: "#E0D5E6",
-    input: "#E0D5E6",
+    border: "#DCD8E0",
+    input: "#DCD8E0",
 
     headerBg: "#7A2B83",
     headerText: "#FFFFFF",
 
-    tabActive: "#7A2B83",
-    tabInactive: "#9E8EA6",
+    tabActive: "#F9E219",
+    tabInactive: "#FFFFFFCC",
 
-    success: "#22c55e",
-    successForeground: "#ffffff",
+    success: "#4f7942",
+    successForeground: "#FFFFFF",
 
     warning: "#F9E219",
-    warningForeground: "#1a0a1f",
+    warningForeground: "#222222",
 
-    categoryBadgeBg: "#F2E8F5",
+    categoryBadgeBg: "#F2EBF5",
     categoryBadgeText: "#7A2B83",
 
     surface: "#FFFFFF",
@@ -47,50 +47,50 @@ const colors = {
   },
 
   dark: {
-    text: "#F0E8F5",
-    tint: "#C77ED1",
+    text: "#FFFFFF",
+    tint: "#7A2B83",
 
     background: "#030303",
-    foreground: "#F0E8F5",
+    foreground: "#FFFFFF",
 
-    card: "#030303",
-    cardForeground: "#F0E8F5",
+    card: "#161616",
+    cardForeground: "#FFFFFF",
 
-    primary: "#4f7942",
-    primaryForeground: "#110918",
+    primary: "#7A2B83",
+    primaryForeground: "#FFFFFF",
 
-    secondary: "#030303",
-    secondaryForeground: "#D9B8E0",
+    secondary: "#222224",
+    secondaryForeground: "#FFFFFF",
 
-    muted: "#261535",
-    mutedForeground: "#9E8EA6",
+    muted: "#222224",
+    mutedForeground: "#A1A1AA",
 
     accent: "#F9E219",
-    accentForeground: "#110918",
+    accentForeground: "#222222",
 
     destructive: "#ef4444",
-    destructiveForeground: "#ffffff",
+    destructiveForeground: "#FFFFFF",
 
-    border: "#3A1F4A",
-    input: "#3A1F4A",
+    border: "#2E2E32",
+    input: "#2E2E32",
 
-    headerBg: "#030303",
-    headerText: "#F0E8F5",
+    headerBg: "#7A2B83",
+    headerText: "#FFFFFF",
 
-    tabActive: "#C77ED1",
-    tabInactive: "#6B5A73",
+    tabActive: "#F9E219",
+    tabInactive: "#FFFFFFCC",
 
-    success: "#22c55e",
-    successForeground: "#ffffff",
+    success: "#4f7942",
+    successForeground: "#FFFFFF",
 
     warning: "#F9E219",
-    warningForeground: "#110918",
+    warningForeground: "#222222",
 
-    categoryBadgeBg: "#2D1840",
-    categoryBadgeText: "#C77ED1",
+    categoryBadgeBg: "#261B2E",
+    categoryBadgeText: "#D4A3DC",
 
-    surface: "#050505",
-    surfaceElevated: "#261535",
+    surface: "#161616",
+    surfaceElevated: "#222224",
   },
 
   radius: 12,

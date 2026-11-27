@@ -93,9 +93,32 @@ export default function SettingsScreen() {
           </Text>
         </View>
 
+        {/* Reports */}
+        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>REPORTS</Text>
+          <MenuItem
+            icon="file-text"
+            label="Order Report"
+            subtitle="Orders table, details & A4 PDF export"
+            onPress={() => router.push("/order-report")}
+          />
+          <MenuItem
+            icon="bar-chart-2"
+            label="Order Outcome Report"
+            subtitle="Revised orders, delivery checks & shortages"
+            onPress={() => router.push("/order-outcome-report")}
+          />
+        </View>
+
         {/* Data managers */}
         <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>DATA MANAGEMENT</Text>
+          <MenuItem
+            icon="archive"
+            label="Archive"
+            subtitle="View Sent Orders & Drafts"
+            onPress={() => router.push("/(tabs)/archive")}
+          />
           <MenuItem
             icon="package"
             label="Product Manager"
@@ -151,7 +174,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 16, paddingBottom: 14 },
   headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
   scroll: { padding: 14, gap: 14 },
-  section: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
+  section: { borderRadius: 12, borderWidth: 1, padding: 16, gap: 12 },
   sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 1.2 },
   themeRow: { flexDirection: "row", gap: 8 },
   themePill: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5 },
