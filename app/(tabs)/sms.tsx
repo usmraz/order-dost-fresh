@@ -1,4 +1,4 @@
-import { ArchivedOrder, useAppData } from "@/context/AppDataContext";
+import { ArchivedOrder, computeCreditDueDateYMD, useAppData } from "@/context/AppDataContext";
 import {
   calculateItemTotal,
   calculateOrderTotal,
@@ -9,6 +9,7 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import React, { useMemo, useState } from "react";
@@ -24,7 +25,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 function fmt(n: number) {
   return `₨ ${Math.round(n).toLocaleString("en-PK")}`;
@@ -185,15 +185,15 @@ export default function SMSScreen() {
   const { colors } = useTheme();
   const { state, setActiveDraftId, clearOrder } = useOrder();
   const { data, getEffectiveABSDiscount, archiveOrder, deleteDraft, getActivePolicies } = useAppData();
-  const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const tabBarHeight = useBottomTabBarHeight();
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
   const [phone, setPhone] = useState("8670");
   const [showClearOrderModal, setShowClearOrderModal] = useState(false);
 
   // Generate SMS groups
   const smsGroups = useMemo(() =>
-    generateSMSGroups(state, data.absPolicies, getActivePolicies),
-    [state, data.absPolicies]
+    generateSMSGroups(state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount),
+    [state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount]
   );
 
   const revisedFromDateFormatted = state.revisedFrom
@@ -214,17 +214,34 @@ export default function SMSScreen() {
 
   const doArchive = () => {
     const resolvedItems = state.items.map((i) => {
+      const selectedPaymentMode = i.paymentMode ?? state.paymentMode;
       const baseRates = data.categoryDiscounts[i.product.category] ?? { Cash: 0, BG: 0, Credit: 0 };
-      const baseMode = state.paymentMode === "Cash" ? "Cash" : state.paymentMode;
-      const categoryDiscountPercent = baseRates[baseMode];
+      const categoryDiscountPercent = baseRates[selectedPaymentMode];
 
-      const absPolicy =
-        state.paymentMode === "Cash" && i.absPolicyId
-          ? data.absPolicies.find((p) => p.id === i.absPolicyId)
-          : undefined;
+      let resolvedAbs: { rate: number; policyName: string; policyId: string } | null = null;
+      if (selectedPaymentMode === "Cash") {
+        if (i.absPolicyId) {
+          const policy = data.absPolicies.find((p) => p.id === i.absPolicyId);
+          resolvedAbs = policy ? getEffectiveABSDiscount(i.product.code, [policy]) : null;
+        } else if (!i.absOptOut) {
+          resolvedAbs = getEffectiveABSDiscount(i.product.code);
+        }
+      }
 
-      const absPolicyName = absPolicy?.name ?? null;
-      const absDiscountPercent = absPolicy ? absPolicy.extraDiscountPercent : 0;
+      const resolvedAbsPolicyId = resolvedAbs?.policyId ?? null;
+      const absPolicyName = resolvedAbs?.policyName ?? null;
+      const absDiscountPercent = resolvedAbs?.rate ?? 0;
+
+      const itemHasAbs = selectedPaymentMode === "Cash" && Boolean(resolvedAbsPolicyId);
+      const itemCashType: "Regular" | "ABS" = itemHasAbs ? "ABS" : "Regular";
+      const itemPaymentMode: "Cash" | "BG" | "Credit" | "ABS" =
+        selectedPaymentMode === "BG"
+          ? "BG"
+          : selectedPaymentMode === "Credit"
+            ? "Credit"
+            : itemHasAbs
+              ? "ABS"
+              : "Cash";
 
       const { netValue } = calculateItemTotal(
         i,
@@ -241,16 +258,19 @@ export default function SMSScreen() {
         packSize: i.product.packSize,
         pricePerPack: i.product.pricePerPack,
         categoryDiscountPercent,
-        absPolicyId: state.paymentMode === "Cash" ? i.absPolicyId : null,
+        absPolicyId: resolvedAbsPolicyId,
         absPolicyName,
         absDiscountPercent,
         netValue,
+        paymentMode: itemPaymentMode,
+        cashType: itemCashType,
+        category: i.product.category,
       };
     });
 
     const hasAbsItem =
       state.paymentMode === "Cash" &&
-      state.items.some((i) => Boolean(i.absPolicyId));
+      resolvedItems.some((item) => Boolean(item.absPolicyId));
 
     const archivedPaymentMode: ArchivedOrder["paymentMode"] =
       state.paymentMode === "BG"
@@ -271,9 +291,11 @@ export default function SMSScreen() {
     const absGroup = smsGroups.find((g) => g.policyId);
     const firstAbsItem = resolvedItems.find((item) => Boolean(item.absPolicyId));
 
+    const orderDateIso = new Date().toISOString();
+
     archiveOrder({
       id: Date.now().toString() + Math.random().toString(36).substr(2, 6),
-      date: new Date().toISOString(),
+      date: orderDateIso,
       paymentMode: archivedPaymentMode,
       cashType: hasAbsItem || absGroup ? "ABS" : state.cashType,
       absPolicyId: firstAbsItem?.absPolicyId ?? absGroup?.policyId ?? state.selectedAbsPolicyId ?? undefined,
@@ -289,6 +311,8 @@ export default function SMSScreen() {
         ? {
             creditTotal: finalAmount,
             creditStatus: "Unpaid" as const,
+            creditDueDate: computeCreditDueDateYMD(orderDateIso),
+            creditPaidAmount: 0,
           }
         : {}),
       items: resolvedItems,
@@ -358,7 +382,7 @@ export default function SMSScreen() {
   if (state.items.length === 0) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
           <Text style={styles.headerTitle}>Send SMS</Text>
         </View>
         <View style={styles.empty}>
@@ -372,7 +396,7 @@ export default function SMSScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.headerTitle}>Send SMS</Text>
@@ -394,7 +418,7 @@ export default function SMSScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
+        contentContainerStyle={[styles.scroll, { paddingBottom: tabBarHeight + 20 }]}
         showsVerticalScrollIndicator={false}
       >
         {state.revisedFrom && revisedFromDateFormatted && (

@@ -1,0 +1,9 @@
+So your workflow becomes:
+
+Work on new feature
+
+Test with npm start
+
+When satisfied → run:
+
+npx expo export --platform web

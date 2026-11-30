@@ -1,5 +1,5 @@
 import { Product } from "@/constants/defaultData";
-import { useAppData } from "@/context/AppDataContext";
+import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
 import { DEFAULT_WHT_RATE, OrderItem, useOrder } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
@@ -38,7 +38,7 @@ export default function OrderDetailScreen() {
   const { data, markOrderRevised } = useAppData();
   const { loadOrderForRevision } = useOrder();
   const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [smsModalVisible, setSmsModalVisible] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -177,7 +177,7 @@ export default function OrderDetailScreen() {
   if (!order || !financials || !revisionSummary) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
           <View style={styles.headerRow}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
               <Feather name="arrow-left" size={20} color="#fff" />
@@ -199,10 +199,11 @@ export default function OrderDetailScreen() {
   const orderType = getOrderTypeBadge(order);
   const typeColor = getOrderTypeColor(orderType, colors.primary);
   const deliveryChecked = Boolean(order.deliveryCheck);
+  const isSuperseded = isOrderSuperseded(order, data.orders);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />
@@ -246,16 +247,29 @@ export default function OrderDetailScreen() {
             </View>
             <View style={styles.metaItem}>
               <Text style={[styles.metaLabel, { color: colors.mutedForeground }]}>
-                REVISED STATUS
+                ORDER STATUS
               </Text>
-              <Text
+              <View
                 style={[
-                  styles.metaVal,
-                  { color: revisionSummary.isRevised ? "#b8860b" : colors.foreground },
+                  styles.badge,
+                  {
+                    backgroundColor: revisionSummary.isRevised
+                      ? "#EA580C20"
+                      : `${colors.success}20`,
+                    borderWidth: 1,
+                    borderColor: revisionSummary.isRevised ? "#EA580C" : colors.success,
+                  },
                 ]}
               >
-                {revisionSummary.statusLabel}
-              </Text>
+                <Text
+                  style={[
+                    styles.badgeText,
+                    { color: revisionSummary.isRevised ? "#EA580C" : colors.success },
+                  ]}
+                >
+                  {revisionSummary.statusLabel}
+                </Text>
+              </View>
             </View>
             <View style={styles.metaItem}>
               <Text style={[styles.metaLabel, { color: colors.mutedForeground }]}>
@@ -293,35 +307,43 @@ export default function OrderDetailScreen() {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={handleReviseAndResend}
-              style={[
-                styles.actionBtn,
-                { backgroundColor: `${colors.primary}15`, borderColor: colors.primary },
-              ]}
-              activeOpacity={0.8}
-            >
-              <Feather name="refresh-cw" size={14} color={colors.primary} />
-              <Text style={[styles.actionBtnText, { color: colors.primary }]}>
-                Revise & Resend
-              </Text>
-            </TouchableOpacity>
+            {!isSuperseded && (
+              <TouchableOpacity
+                onPress={handleReviseAndResend}
+                style={[
+                  styles.actionBtn,
+                  { backgroundColor: `${colors.primary}15`, borderColor: colors.primary },
+                ]}
+                activeOpacity={0.8}
+              >
+                <Feather name="refresh-cw" size={14} color={colors.primary} />
+                <Text style={[styles.actionBtnText, { color: colors.primary }]}>
+                  Revise & Resend
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           <View style={styles.actionsRow}>
-            <TouchableOpacity
-              onPress={handleCheckDelivery}
-              style={[
-                styles.actionBtn,
-                { backgroundColor: colors.secondary, borderColor: colors.border },
-              ]}
-              activeOpacity={0.8}
-            >
-              <Feather name="check-square" size={14} color={colors.foreground} />
-              <Text style={[styles.actionBtnText, { color: colors.foreground }]}>
-                Check Delivery
-              </Text>
-            </TouchableOpacity>
+            {(!isSuperseded || deliveryChecked) && (
+              <TouchableOpacity
+                onPress={handleCheckDelivery}
+                style={[
+                  styles.actionBtn,
+                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                ]}
+                activeOpacity={0.8}
+              >
+                <Feather
+                  name={deliveryChecked ? "eye" : "check-square"}
+                  size={14}
+                  color={colors.foreground}
+                />
+                <Text style={[styles.actionBtnText, { color: colors.foreground }]}>
+                  {deliveryChecked ? "View Delivery" : "Check Delivery"}
+                </Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               onPress={handleSharePdf}
@@ -622,7 +644,7 @@ export default function OrderDetailScreen() {
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
             REVISED DETAILS
           </Text>
-          {!revisionSummary.isRevised ? (
+          {!revisionSummary.hasRevisionDetails ? (
             <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>-</Text>
           ) : (
             <View style={{ gap: 6 }}>

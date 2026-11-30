@@ -1,6 +1,7 @@
 import { Category, CategoryDiscountRates, Product } from "@/constants/defaultData";
 import { ABSPolicy, ArchivedOrder } from "@/context/AppDataContext";
 import { DEFAULT_WHT_RATE } from "@/context/OrderContext";
+import { buildGroupKey, normalizeCode } from "@/utils/priceListPdf";
 
 export type ReportDatePreset = "today" | "week" | "month" | "custom";
 export type ReportTypeFilter = "All" | "Cash" | "ABS" | "Credit" | "BG";
@@ -316,8 +317,11 @@ export function computeRevisionDiff(orig: ArchivedOrder, revised: ArchivedOrder)
 }
 
 export interface OrderRevisionSummary {
+  /** True ONLY when this order has been superseded by a newer revised order ("Revised"). */
   isRevised: boolean;
-  statusLabel: "Revised" | "Not Revised";
+  /** True when this order is part of a revision chain (either older or latest revised order). */
+  hasRevisionDetails: boolean;
+  statusLabel: "Revised" | "Confirmed";
   revisedDateLabel: string | null;
   directionText: string | null;
   diff: RevisionDiff | null;
@@ -327,24 +331,14 @@ export function getOrderRevisionSummary(
   order: ArchivedOrder,
   allOrders: ArchivedOrder[]
 ): OrderRevisionSummary {
-  if (order.revisedFromOrderId || order.revisedFromDate) {
-    const orig = order.revisedFromOrderId
-      ? allOrders.find((o) => o.id === order.revisedFromOrderId)
-      : undefined;
-    const dateStr = order.revisedFromDate ?? orig?.date ?? null;
-    return {
-      isRevised: true,
-      statusLabel: "Revised",
-      revisedDateLabel: dateStr ? formatDateTime(dateStr) : null,
-      directionText: dateStr ? `Revised From Order Date: ${formatDateTime(dateStr)}` : "Revised Order",
-      diff: orig ? computeRevisionDiff(orig, order) : null,
-    };
-  }
+  const newer = allOrders.find((o) => o.revisedFromOrderId === order.id);
+  const isSuperseded = order.status === "Revised" || Boolean(newer);
 
-  if (order.status === "Revised") {
-    const newer = allOrders.find((o) => o.revisedFromOrderId === order.id);
+  // Older version(s) in the chain -> Status = "Revised"
+  if (isSuperseded) {
     return {
       isRevised: true,
+      hasRevisionDetails: true,
       statusLabel: "Revised",
       revisedDateLabel: newer ? formatDateTime(newer.date) : null,
       directionText: newer
@@ -354,9 +348,29 @@ export function getOrderRevisionSummary(
     };
   }
 
+  // Latest version in a revised chain -> Status = "Confirmed" (with revision diff details)
+  if (order.revisedFromOrderId || order.revisedFromDate) {
+    const orig = order.revisedFromOrderId
+      ? allOrders.find((o) => o.id === order.revisedFromOrderId)
+      : undefined;
+    const dateStr = order.revisedFromDate ?? orig?.date ?? null;
+    return {
+      isRevised: false,
+      hasRevisionDetails: true,
+      statusLabel: "Confirmed",
+      revisedDateLabel: dateStr ? formatDateTime(dateStr) : null,
+      directionText: dateStr
+        ? `Updated From Order Date: ${formatDateTime(dateStr)}`
+        : "Updated Order",
+      diff: orig ? computeRevisionDiff(orig, order) : null,
+    };
+  }
+
+  // Standalone order never revised -> Status = "Confirmed"
   return {
     isRevised: false,
-    statusLabel: "Not Revised",
+    hasRevisionDetails: false,
+    statusLabel: "Confirmed",
     revisedDateLabel: null,
     directionText: null,
     diff: null,
@@ -442,4 +456,124 @@ export function computeReportSummary(
     totalFinal,
     totalShortageAmount,
   };
+}
+
+export interface ProductCodeBreakdown {
+  productCode: string;
+  productName: string;
+  isInactive: boolean;
+  totalCtns: number;
+  totalNetValue: number;
+}
+
+export interface ProductSalesGroup {
+  groupKey: string;
+  displayTitle: string;
+  totalCtns: number;
+  totalNetValue: number;
+  orderCount: number;
+  codes: ProductCodeBreakdown[];
+}
+
+export function resolveProductGroupDescriptor(
+  productCode: string,
+  fallbackName: string,
+  products: Product[]
+): {
+  groupKey: string;
+  displayTitle: string;
+  isInactive: boolean;
+} {
+  const normCode = normalizeCode(productCode);
+  const catalogProduct = products.find((p) => normalizeCode(p.code) === normCode);
+  if (catalogProduct) {
+    const baseName =
+      (catalogProduct.baseName && catalogProduct.baseName.trim()) || catalogProduct.name;
+    const unitSize = (catalogProduct.unitSize && catalogProduct.unitSize.trim()) || "";
+    return {
+      groupKey: buildGroupKey(baseName, unitSize),
+      displayTitle: unitSize ? `${baseName} - ${unitSize}` : baseName,
+      isInactive: Boolean(catalogProduct.archived),
+    };
+  }
+  return {
+    groupKey: buildGroupKey(fallbackName, ""),
+    displayTitle: fallbackName,
+    isInactive: true,
+  };
+}
+
+export function computeProductSalesGroups(
+  orders: ArchivedOrder[],
+  products: Product[],
+  categoryDiscounts: Record<Category, CategoryDiscountRates>,
+  absPolicies: ABSPolicy[]
+): ProductSalesGroup[] {
+  const groupMap = new Map<
+    string,
+    {
+      groupKey: string;
+      displayTitle: string;
+      totalCtns: number;
+      totalNetValue: number;
+      orderIds: Set<string>;
+      codeMap: Map<string, ProductCodeBreakdown>;
+    }
+  >();
+
+  for (const order of orders) {
+    const rows = getItemReportRows(order, products, categoryDiscounts, absPolicies);
+    for (const row of rows) {
+      const desc = resolveProductGroupDescriptor(row.productCode, row.productName, products);
+      let group = groupMap.get(desc.groupKey);
+      if (!group) {
+        group = {
+          groupKey: desc.groupKey,
+          displayTitle: desc.displayTitle,
+          totalCtns: 0,
+          totalNetValue: 0,
+          orderIds: new Set<string>(),
+          codeMap: new Map<string, ProductCodeBreakdown>(),
+        };
+        groupMap.set(desc.groupKey, group);
+      }
+
+      group.totalCtns += row.quantity;
+      group.totalNetValue += row.netValue;
+      group.orderIds.add(order.id);
+
+      const codeKey = normalizeCode(row.productCode);
+      const existingCode = group.codeMap.get(codeKey);
+      if (existingCode) {
+        existingCode.totalCtns += row.quantity;
+        existingCode.totalNetValue += row.netValue;
+      } else {
+        group.codeMap.set(codeKey, {
+          productCode: row.productCode,
+          productName: row.productName,
+          isInactive: desc.isInactive,
+          totalCtns: row.quantity,
+          totalNetValue: row.netValue,
+        });
+      }
+    }
+  }
+
+  return Array.from(groupMap.values())
+    .map((g) => ({
+      groupKey: g.groupKey,
+      displayTitle: g.displayTitle,
+      totalCtns: g.totalCtns,
+      totalNetValue: g.totalNetValue,
+      orderCount: g.orderIds.size,
+      codes: Array.from(g.codeMap.values()).sort((a, b) =>
+        a.productCode.localeCompare(b.productCode)
+      ),
+    }))
+    .sort((a, b) => {
+      if (Math.abs(b.totalNetValue - a.totalNetValue) > 0.01) {
+        return b.totalNetValue - a.totalNetValue;
+      }
+      return a.displayTitle.localeCompare(b.displayTitle);
+    });
 }

@@ -1,5 +1,7 @@
-import { ArchivedOrder, useAppData } from "@/context/AppDataContext";
+import { ArchivedOrder, isOrderSuperseded, useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
+import { resolveProductGroupDescriptor } from "@/utils/orderReport";
+import { normalizeCode } from "@/utils/priceListPdf";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -157,7 +159,7 @@ export default function OrderOutcomeReportScreen() {
   const { colors } = useTheme();
   const { data } = useAppData();
   const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   // Draft filter selections (applied when user taps Show Report)
   const [datePreset, setDatePreset] = useState<DatePreset>("month");
@@ -187,24 +189,56 @@ export default function OrderOutcomeReportScreen() {
   const [expandedDeliveryId, setExpandedDeliveryId] = useState<string | null>(null);
 
   const productOptions = useMemo(() => {
-    const map = new Map<string, { code: string; name: string }>();
+    const groupMap = new Map<
+      string,
+      { key: string; label: string; codes: Set<string>; codeList: string[] }
+    >();
+    const addEntry = (code: string, name: string) => {
+      const desc = resolveProductGroupDescriptor(code, name, data.products);
+      const normCode = normalizeCode(code);
+      const existing = groupMap.get(desc.groupKey);
+      if (existing) {
+        if (!existing.codes.has(normCode)) {
+          existing.codes.add(normCode);
+          existing.codeList.push(code);
+        }
+      } else {
+        groupMap.set(desc.groupKey, {
+          key: desc.groupKey,
+          label: desc.displayTitle,
+          codes: new Set([normCode]),
+          codeList: [code],
+        });
+      }
+    };
+
     for (const p of data.products) {
-      map.set(p.code, { code: p.code, name: p.name });
+      addEntry(p.code, p.name);
     }
     for (const o of data.orders) {
       for (const i of o.items) {
-        if (!map.has(i.productCode)) {
-          map.set(i.productCode, { code: i.productCode, name: i.productName });
-        }
+        addEntry(i.productCode, i.productName);
       }
     }
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return Array.from(groupMap.values())
+      .map((g) => ({
+        code: g.key,
+        name: g.label,
+        codes: g.codes,
+        codesLabel: g.codeList.map((c) => `#${c}`).join(", "),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [data.products, data.orders]);
+
+  const appliedProductCodesSet = useMemo(() => {
+    if (appliedFilters.productCode === "ALL") return null;
+    return productOptions.find((p) => p.code === appliedFilters.productCode)?.codes ?? null;
+  }, [appliedFilters.productCode, productOptions]);
 
   const selectedProductLabel = useMemo(() => {
     if (selectedProductCode === "ALL") return "All Products";
     const found = productOptions.find((p) => p.code === selectedProductCode);
-    return found ? `${found.name} (#${found.code})` : "All Products";
+    return found ? `${found.name} (${found.codesLabel})` : "All Products";
   }, [selectedProductCode, productOptions]);
 
   const openDatePicker = (target: "start" | "end") => {
@@ -285,12 +319,13 @@ export default function OrderOutcomeReportScreen() {
       .filter((order) => {
         if (!order.revisedFromOrderId && !order.revisedFromDate) return false;
         if (!isInRange(order.date, rangeStart, rangeEnd)) return false;
-        if (appliedFilters.productCode === "ALL") return true;
+        if (!appliedProductCodesSet) return true;
         const orig = order.revisedFromOrderId
           ? data.orders.find((o) => o.id === order.revisedFromOrderId)
           : undefined;
-        const inRev = order.items.some((i) => i.productCode === appliedFilters.productCode);
-        const inOrig = orig?.items.some((i) => i.productCode === appliedFilters.productCode) ?? false;
+        const inRev = order.items.some((i) => appliedProductCodesSet.has(normalizeCode(i.productCode)));
+        const inOrig =
+          orig?.items.some((i) => appliedProductCodesSet.has(normalizeCode(i.productCode))) ?? false;
         return inRev || inOrig;
       })
       .map((rev) => {
@@ -303,31 +338,42 @@ export default function OrderOutcomeReportScreen() {
           diff: orig ? computeRevisionDiff(orig, rev) : null,
         };
       });
-  }, [data.orders, rangeStart, rangeEnd, appliedFilters.productCode]);
+  }, [data.orders, rangeStart, rangeEnd, appliedProductCodesSet]);
 
-  // SECTION 2: Delivery Check Orders
+  // SECTION 2: Delivery Check Orders (exclude superseded old orders)
   const deliveryCheckedList = useMemo(() => {
     return data.orders.filter((order) => {
+      if (isOrderSuperseded(order, data.orders)) return false;
       if (!order.deliveryCheck) return false;
       const checkDate = order.deliveryCheck.checkedAt || order.date;
       if (!isInRange(checkDate, rangeStart, rangeEnd)) return false;
-      if (appliedFilters.productCode === "ALL") return true;
-      return order.deliveryCheck.items.some(
-        (i) => i.productCode === appliedFilters.productCode
+      if (!appliedProductCodesSet) return true;
+      return order.deliveryCheck.items.some((i) =>
+        appliedProductCodesSet.has(normalizeCode(i.productCode))
       );
     });
-  }, [data.orders, rangeStart, rangeEnd, appliedFilters.productCode]);
+  }, [data.orders, rangeStart, rangeEnd, appliedProductCodesSet]);
 
-  // SECTION 3: Shortage / Not Available Summary
+  // SECTION 3: Shortage / Not Available Summary (grouped by BaseName + Packsize)
   const shortageSummary = useMemo(() => {
-    const productMap = new Map<
+    const groupMap = new Map<
       string,
       {
-        productCode: string;
-        productName: string;
+        groupKey: string;
+        displayTitle: string;
         totalShortageQty: number;
         orderIds: Set<string>;
         missingAmount: number;
+        codeMap: Map<
+          string,
+          {
+            productCode: string;
+            isInactive: boolean;
+            totalShortageQty: number;
+            orderIds: Set<string>;
+            missingAmount: number;
+          }
+        >;
       }
     >();
     const shortageOrderIds = new Set<string>();
@@ -340,8 +386,8 @@ export default function OrderOutcomeReportScreen() {
       for (const dItem of order.deliveryCheck.items) {
         if (dItem.shortageQty <= 0) continue;
         if (
-          appliedFilters.productCode !== "ALL" &&
-          dItem.productCode !== appliedFilters.productCode
+          appliedProductCodesSet &&
+          !appliedProductCodesSet.has(normalizeCode(dItem.productCode))
         ) {
           continue;
         }
@@ -387,15 +433,37 @@ export default function OrderOutcomeReportScreen() {
         totalMissingAmount += itemMissingAmount;
         shortageOrderIds.add(order.id);
 
-        const existing = productMap.get(dItem.productCode);
-        if (existing) {
-          existing.totalShortageQty += dItem.shortageQty;
-          existing.orderIds.add(order.id);
-          existing.missingAmount += itemMissingAmount;
+        const desc = resolveProductGroupDescriptor(
+          dItem.productCode,
+          dItem.productName,
+          data.products
+        );
+        let grp = groupMap.get(desc.groupKey);
+        if (!grp) {
+          grp = {
+            groupKey: desc.groupKey,
+            displayTitle: desc.displayTitle,
+            totalShortageQty: 0,
+            orderIds: new Set([order.id]),
+            missingAmount: 0,
+            codeMap: new Map(),
+          };
+          groupMap.set(desc.groupKey, grp);
+        }
+        grp.totalShortageQty += dItem.shortageQty;
+        grp.orderIds.add(order.id);
+        grp.missingAmount += itemMissingAmount;
+
+        const normCode = normalizeCode(dItem.productCode);
+        const existingCode = grp.codeMap.get(normCode);
+        if (existingCode) {
+          existingCode.totalShortageQty += dItem.shortageQty;
+          existingCode.orderIds.add(order.id);
+          existingCode.missingAmount += itemMissingAmount;
         } else {
-          productMap.set(dItem.productCode, {
+          grp.codeMap.set(normCode, {
             productCode: dItem.productCode,
-            productName: dItem.productName,
+            isInactive: desc.isInactive,
             totalShortageQty: dItem.shortageQty,
             orderIds: new Set([order.id]),
             missingAmount: itemMissingAmount,
@@ -404,13 +472,22 @@ export default function OrderOutcomeReportScreen() {
       }
     }
 
-    const rows = Array.from(productMap.values())
+    const rows = Array.from(groupMap.values())
       .map((r) => ({
-        productCode: r.productCode,
-        productName: r.productName,
+        groupKey: r.groupKey,
+        displayTitle: r.displayTitle,
         totalShortageQty: r.totalShortageQty,
         orderCount: r.orderIds.size,
         missingAmount: r.missingAmount,
+        codes: Array.from(r.codeMap.values())
+          .map((c) => ({
+            productCode: c.productCode,
+            isInactive: c.isInactive,
+            totalShortageQty: c.totalShortageQty,
+            orderCount: c.orderIds.size,
+            missingAmount: c.missingAmount,
+          }))
+          .sort((a, b) => a.productCode.localeCompare(b.productCode)),
       }))
       .sort((a, b) => b.missingAmount - a.missingAmount);
 
@@ -421,7 +498,7 @@ export default function OrderOutcomeReportScreen() {
     };
   }, [
     deliveryCheckedList,
-    appliedFilters.productCode,
+    appliedProductCodesSet,
     data.products,
     data.categoryDiscounts,
     data.absPolicies,
@@ -429,7 +506,7 @@ export default function OrderOutcomeReportScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />
@@ -724,12 +801,9 @@ export default function OrderOutcomeReportScreen() {
               const dc = order.deliveryCheck!;
               const expanded = expandedDeliveryId === order.id;
               const isOk = dc.status === "OK";
-              const visibleItems =
-                appliedFilters.productCode === "ALL"
-                  ? dc.items
-                  : dc.items.filter(
-                      (i) => i.productCode === appliedFilters.productCode
-                    );
+              const visibleItems = !appliedProductCodesSet
+                ? dc.items
+                : dc.items.filter((i) => appliedProductCodesSet.has(normalizeCode(i.productCode)));
 
               return (
                 <TouchableOpacity
@@ -851,18 +925,30 @@ export default function OrderOutcomeReportScreen() {
             <View style={{ gap: 8 }}>
               {shortageSummary.rows.map((r) => (
                 <View
-                  key={r.productCode}
+                  key={r.groupKey}
                   style={[
                     styles.shortageSummaryRow,
                     { backgroundColor: colors.background, borderColor: colors.border },
                   ]}
                 >
                   <Text style={[styles.shortageSummaryText, { color: colors.foreground }]}>
-                    {r.productName} - Short {r.totalShortageQty}{" "}
+                    {r.displayTitle} - Short {r.totalShortageQty}{" "}
                     {r.totalShortageQty === 1 ? "ctn" : "ctns"} in {r.orderCount}{" "}
                     {r.orderCount === 1 ? "order" : "orders"} - Missing Amount{" "}
                     {fmtRs(r.missingAmount)}
                   </Text>
+                  <View style={{ marginTop: 4, gap: 2 }}>
+                    {r.codes.map((c) => (
+                      <Text
+                        key={c.productCode}
+                        style={[styles.dcItemStats, { color: colors.mutedForeground }]}
+                      >
+                        #{c.productCode} ({c.isInactive ? "Inactive" : "Active"}): Short{" "}
+                        {c.totalShortageQty} {c.totalShortageQty === 1 ? "ctn" : "ctns"} ·{" "}
+                        {fmtRs(c.missingAmount)}
+                      </Text>
+                    ))}
+                  </View>
                 </View>
               ))}
             </View>
@@ -911,7 +997,7 @@ export default function OrderOutcomeReportScreen() {
               Filter by Product
             </Text>
             <FlatList
-              data={[{ code: "ALL", name: "All Products" }, ...productOptions]}
+              data={[{ code: "ALL", name: "All Products", codesLabel: "" }, ...productOptions]}
               keyExtractor={(item) => item.code}
               style={{ maxHeight: 340 }}
               renderItem={({ item }) => {
@@ -938,7 +1024,7 @@ export default function OrderOutcomeReportScreen() {
                       ]}
                       numberOfLines={1}
                     >
-                      {item.code === "ALL" ? "All Products" : `${item.name} (#${item.code})`}
+                      {item.code === "ALL" ? "All Products" : `${item.name} (${item.codesLabel})`}
                     </Text>
                     {selected && <Feather name="check" size={16} color={colors.primary} />}
                   </TouchableOpacity>

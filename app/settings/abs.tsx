@@ -5,10 +5,11 @@ import {
   checkAndSyncAbsNotifications,
   requestAbsNotificationPermissionOnce,
 } from "@/utils/absNotifications";
+import { computeAbsConsumptionMap } from "@/utils/absSnapshot";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
@@ -71,6 +72,10 @@ function formatDate(iso: string) {
   });
 }
 
+function fmtRs(n: number): string {
+  return `Rs ${Math.round(n).toLocaleString("en-PK")}`;
+}
+
 function isPolicyExpired(policy: ABSPolicy): boolean {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -102,20 +107,24 @@ const BLANK: ABSPolicy = {
   endDate: "",
   active: true,
   extraDiscountPercent: 5,
+  absAmount: 0,
   productCodes: [],
 };
 
 export default function ABSManagerScreen() {
+  const { focusPolicyId } = useLocalSearchParams<{ focusPolicyId?: string }>();
   const { colors } = useTheme();
   const { data, addABSPolicy, updateABSPolicy, deleteABSPolicy } = useAppData();
   const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 8;
+  const listRef = useRef<FlatList<ABSPolicy>>(null);
 
   const [editPolicy, setEditPolicy] = useState<ABSPolicy | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [form, setForm] = useState<ABSPolicy>({ ...BLANK });
   // Draft string for decimal input — avoids parseFloat cutting off "5." mid-typing
   const [discountDraft, setDiscountDraft] = useState("5");
+  const [absAmountDraft, setAbsAmountDraft] = useState("0");
   const [productSearch, setProductSearch] = useState("");
   const [saveError, setSaveError] = useState("");
 
@@ -143,9 +152,20 @@ export default function ABSManagerScreen() {
     checkAndSyncAbsNotifications(data.absPolicies);
   }, [data.absPolicies]);
 
+  useEffect(() => {
+    if (!focusPolicyId || data.absPolicies.length === 0) return;
+    const idx = data.absPolicies.findIndex((p) => p.id === focusPolicyId);
+    if (idx < 0) return;
+    const t = setTimeout(() => {
+      listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.2 });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [focusPolicyId, data.absPolicies]);
+
   const openNew = () => {
     setForm({ ...BLANK, id: genId(), startDate: getTodayYMD() });
     setDiscountDraft(BLANK.extraDiscountPercent.toString());
+    setAbsAmountDraft("0");
     setSaveError("");
     setIsNew(true);
     setEditPolicy({} as ABSPolicy);
@@ -153,8 +173,10 @@ export default function ABSManagerScreen() {
   };
 
   const openEdit = (p: ABSPolicy) => {
-    setForm({ ...p });
+    const safeAmount = typeof p.absAmount === "number" && !isNaN(p.absAmount) ? p.absAmount : 0;
+    setForm({ ...p, absAmount: safeAmount });
     setDiscountDraft(p.extraDiscountPercent.toString());
+    setAbsAmountDraft(String(safeAmount));
     setSaveError("");
     setIsNew(false);
     setEditPolicy(p);
@@ -221,6 +243,15 @@ export default function ABSManagerScreen() {
     }
   };
 
+  const handleAbsAmountChange = (v: string) => {
+    const cleaned = v.replace(/[^0-9.-]/g, "");
+    setAbsAmountDraft(cleaned);
+    const parsed = Number(cleaned);
+    if (cleaned !== "" && !isNaN(parsed) && parsed >= 0) {
+      setForm((f) => ({ ...f, absAmount: parsed }));
+    }
+  };
+
   const handleSave = () => {
     if (!form.name.trim()) {
       setSaveError("Policy name is required.");
@@ -239,8 +270,18 @@ export default function ABSManagerScreen() {
       setSaveError("Extra discount must be a number greater than 0.");
       return;
     }
+    const rawAmount = absAmountDraft.trim();
+    const parsedAmount = rawAmount === "" ? 0 : Number(rawAmount);
+    if (isNaN(parsedAmount) || parsedAmount < 0) {
+      setSaveError("ABS Amount must be 0 or greater.");
+      return;
+    }
     setSaveError("");
-    const finalForm = { ...form, extraDiscountPercent: disc };
+    const finalForm: ABSPolicy = {
+      ...form,
+      extraDiscountPercent: disc,
+      absAmount: parsedAmount,
+    };
     if (isNew) {
       addABSPolicy(finalForm);
     } else {
@@ -249,6 +290,11 @@ export default function ABSManagerScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setEditPolicy(null);
   };
+
+  const purchasedAmountByPolicyId = useMemo(
+    () => computeAbsConsumptionMap(data.absPolicies, data.orders),
+    [data.absPolicies, data.orders]
+  );
 
   const handleDelete = (p: ABSPolicy) => {
     confirmAction(
@@ -314,7 +360,7 @@ export default function ABSManagerScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 8 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
         </TouchableOpacity>
@@ -351,8 +397,10 @@ export default function ABSManagerScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={data.absPolicies}
           keyExtractor={(p) => p.id}
+          onScrollToIndexFailed={() => {}}
           renderItem={({ item }) => {
             const expired = isPolicyExpired(item);
             const active = isPolicyActive(item);
@@ -369,14 +417,33 @@ export default function ABSManagerScreen() {
               ? colors.success
               : colors.mutedForeground;
 
+            const absAmount =
+              typeof item.absAmount === "number" && !isNaN(item.absAmount) ? item.absAmount : 0;
+            const purchasedAmount = purchasedAmountByPolicyId[item.id] ?? 0;
+            const remainingAmount = absAmount - purchasedAmount;
+            const isLimitReached = remainingAmount <= 0;
+            const usedRatio =
+              absAmount > 0
+                ? Math.min(1, Math.max(0, purchasedAmount / absAmount))
+                : purchasedAmount > 0
+                  ? 1
+                  : 0;
+            const progressRatioText = `${fmtRs(purchasedAmount)} / ${fmtRs(absAmount)}`;
+            const remainingColor = remainingAmount > 0 ? "#4f7942" : "#ef4444";
+
+            const isFocused = focusPolicyId === item.id;
             return (
               <View
                 style={[
                   styles.policyCard,
                   {
                     backgroundColor: colors.card,
-                    borderColor: active ? colors.accent : colors.border,
-                    borderWidth: active ? 2 : 1,
+                    borderColor: isFocused
+                      ? colors.primary
+                      : active
+                        ? colors.accent
+                        : colors.border,
+                    borderWidth: isFocused || active ? 2 : 1,
                   },
                 ]}
               >
@@ -411,14 +478,79 @@ export default function ABSManagerScreen() {
                   </View>
                 </View>
 
-                <View style={styles.policyDetails}>
-                  <View style={[styles.discountBubble, { backgroundColor: "#F9E21922" }]}>
-                    <Text style={[styles.discountText, { color: "#b8860b" }]}>
-                      +{item.extraDiscountPercent}% extra
+                {/* Advance Payment & Utilization Tracking */}
+                <View
+                  style={[
+                    styles.advanceBox,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor: isLimitReached ? "#ef4444" : colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.advanceRow}>
+                    <Text style={[styles.advanceLabel, { color: colors.mutedForeground }]}>
+                      ABS Amount:
+                    </Text>
+                    <Text style={[styles.advanceValue, { color: colors.foreground }]}>
+                      {fmtRs(absAmount)}
                     </Text>
                   </View>
+
+                  <View style={styles.advanceRow}>
+                    <Text style={[styles.advanceLabel, { color: colors.mutedForeground }]}>
+                      Used:
+                    </Text>
+                    <Text style={[styles.advanceValue, { color: colors.foreground }]}>
+                      {fmtRs(purchasedAmount)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.progressWrap}>
+                    <View style={[styles.progressTrack, { backgroundColor: colors.muted }]}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          {
+                            backgroundColor: isLimitReached ? "#ef4444" : "#7A2B83",
+                            width: `${usedRatio * 100}%`,
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={[styles.progressCaption, { color: colors.mutedForeground }]}>
+                      {progressRatioText}
+                    </Text>
+                  </View>
+
+                  <View style={styles.advanceRow}>
+                    <Text style={[styles.advanceLabel, { color: colors.mutedForeground }]}>
+                      Remaining:
+                    </Text>
+                    <Text style={[styles.remainingValue, { color: remainingColor }]}>
+                      {fmtRs(remainingAmount)}
+                    </Text>
+                  </View>
+
+                  {isLimitReached && (
+                    <View
+                      style={[
+                        styles.limitBanner,
+                        { backgroundColor: "#ef444418", borderColor: "#ef444455" },
+                      ]}
+                    >
+                      <Feather name="alert-triangle" size={13} color="#ef4444" />
+                      <Text style={styles.limitBannerText}>ABS Limit Reached</Text>
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.policyDetails}>
                   <Text style={[styles.dateRange, { color: colors.mutedForeground }]}>
-                    {formatDate(item.startDate)} → {formatDate(item.endDate)}
+                    Valid: {formatDate(item.startDate)} to {formatDate(item.endDate)} | Discount:{" "}
+                    <Text style={{ color: "#b8860b", fontFamily: "Inter_700Bold" }}>
+                      {item.extraDiscountPercent}%
+                    </Text>
                   </Text>
                 </View>
 
@@ -529,6 +661,24 @@ export default function ABSManagerScreen() {
                     { color: colors.foreground, borderColor: colors.border },
                   ]}
                   placeholder="e.g. 5.25"
+                  placeholderTextColor={colors.mutedForeground}
+                  selectTextOnFocus
+                />
+              </View>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={styles.formField}>
+                <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
+                  ABS Amount (Advance Payment)
+                </Text>
+                <TextInput
+                  value={absAmountDraft}
+                  onChangeText={handleAbsAmountChange}
+                  keyboardType="decimal-pad"
+                  style={[
+                    styles.fieldInput,
+                    { color: colors.foreground, borderColor: colors.border },
+                  ]}
+                  placeholder="e.g. 500000"
                   placeholderTextColor={colors.mutedForeground}
                   selectTextOnFocus
                 />
@@ -925,9 +1075,53 @@ const styles = StyleSheet.create({
   expiredNote: { fontSize: 12, fontFamily: "Inter_400Regular" },
   policyTopRight: {},
   policyDetails: { flexDirection: "row", alignItems: "center", gap: 10 },
-  discountBubble: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100 },
-  discountText: { fontSize: 13, fontFamily: "Inter_700Bold" },
-  dateRange: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  advanceBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    gap: 7,
+  },
+  advanceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  advanceLabel: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  advanceValue: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  remainingValue: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  progressWrap: { gap: 4 },
+  progressTrack: {
+    height: 7,
+    borderRadius: 100,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 100,
+  },
+  progressCaption: {
+    fontSize: 11,
+    fontFamily: "Inter_500Medium",
+    textAlign: "right",
+  },
+  limitBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginTop: 2,
+  },
+  limitBannerText: {
+    color: "#ef4444",
+    fontSize: 12,
+    fontFamily: "Inter_700Bold",
+  },
+  dateRange: { fontSize: 12, fontFamily: "Inter_500Medium", flex: 1 },
   productCount: { fontSize: 12, fontFamily: "Inter_400Regular" },
   policyActions: { flexDirection: "row", gap: 10 },
   actionBtn: {

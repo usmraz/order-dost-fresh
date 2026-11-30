@@ -1,15 +1,20 @@
 import { Product } from "@/constants/defaultData";
-import { ArchivedOrder, DraftOrder, useAppData } from "@/context/AppDataContext";
+import {
+  ArchivedOrder,
+  DraftOrder,
+  isOrderSuperseded,
+  resolveLatestOrderInChain,
+  useAppData,
+} from "@/context/AppDataContext";
 import { DEFAULT_WHT_RATE, OrderItem, useOrder } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
-import * as Clipboard from "expo-clipboard";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { FlatList, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type ArchiveModeFilter = "All" | "Cash" | "ABS" | "Credit" | "BG";
 const MODE_FILTERS: ArchiveModeFilter[] = ["All", "Cash", "ABS", "Credit", "BG"];
@@ -52,15 +57,13 @@ export default function ArchiveScreen() {
   const { colors } = useTheme();
   const { data, drafts, deleteOrder, markOrderRevised, deleteDraft } = useAppData();
   const { state, loadOrderForRevision, loadDraft, setActiveDraftId } = useOrder();
-  const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const tabBarHeight = useBottomTabBarHeight();
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
   const [activeTab, setActiveTab] = useState<"sent" | "drafts">(
     tab === "drafts" ? "drafts" : "sent"
   );
   const [modeFilter, setModeFilter] = useState<ArchiveModeFilter>("All");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [expandedDraftId, setExpandedDraftId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (tab === "drafts") setActiveTab("drafts");
@@ -71,6 +74,14 @@ export default function ArchiveScreen() {
     if (modeFilter === "All") return data.orders;
     return data.orders.filter((order) => order.paymentMode === modeFilter);
   }, [data.orders, modeFilter]);
+
+  const supersededOrderIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const o of data.orders) {
+      if (isOrderSuperseded(o, data.orders)) ids.add(o.id);
+    }
+    return ids;
+  }, [data.orders]);
 
   const filterSummaryText = useMemo(() => {
     let totalAmount = 0;
@@ -106,16 +117,7 @@ export default function ArchiveScreen() {
     );
   };
 
-  const handleCopySMS = async (smsText: string, id: string) => {
-    await Clipboard.setStringAsync(smsText);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleReviseAndResend = (order: ArchivedOrder) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
+  const buildCartItemsFromOrder = (order: ArchivedOrder): OrderItem[] => {
     const isCashOrAbs = order.paymentMode === "Cash" || order.paymentMode === "ABS";
 
     // Resolve policy fallback for older archived orders that didn't store per-item absPolicyId
@@ -126,9 +128,9 @@ export default function ArchiveScreen() {
           : null)
       : null;
 
-    // Load ALL products + quantities + payment mode + WHT + ABS into New Order cart.
+    // Load ALL products + quantities into New Order cart.
     // Never auto-creates missing products in data.products.
-    const cartItems: OrderItem[] = order.items.map((archivedItem) => {
+    return order.items.map((archivedItem) => {
       const existingProduct = data.products.find((p) => p.code === archivedItem.productCode);
       const fallbackProduct: Product = existingProduct ?? {
         code: archivedItem.productCode,
@@ -156,6 +158,13 @@ export default function ArchiveScreen() {
         absPolicyId: itemPolicyId,
       };
     });
+  };
+
+  const handleReviseAndResend = (order: ArchivedOrder) => {
+    if (isOrderSuperseded(order, data.orders)) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    const cartItems = buildCartItemsFromOrder(order);
 
     loadOrderForRevision({
       items: cartItems,
@@ -173,6 +182,27 @@ export default function ArchiveScreen() {
     markOrderRevised(order.id);
 
     // Open New Order screen so user can edit cart
+    router.push("/(tabs)");
+  };
+
+  const handleRegenerateOrder = (order: ArchivedOrder) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    // Always use latest active version in chain, never an old superseded order
+    const targetOrder = resolveLatestOrderInChain(order, data.orders);
+    const cartItems = buildCartItemsFromOrder(targetOrder);
+
+    // Load as a brand-new fresh order (revisedFrom = null, old order stays untouched)
+    loadDraft({
+      items: cartItems,
+      paymentMode: targetOrder.paymentMode === "ABS" ? "Cash" : targetOrder.paymentMode,
+      cashType: targetOrder.paymentMode === "ABS" ? "ABS" : targetOrder.cashType,
+      selectedAbsPolicyId: targetOrder.absPolicyId ?? null,
+      whtRate: targetOrder.whtRate ?? DEFAULT_WHT_RATE,
+      revisedFrom: null,
+      activeDraftId: null,
+    });
+
     router.push("/(tabs)");
   };
 
@@ -218,7 +248,7 @@ export default function ArchiveScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <View style={styles.headerTopRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />
@@ -302,7 +332,7 @@ export default function ArchiveScreen() {
             keyExtractor={(item) => item.id}
             contentContainerStyle={[
               styles.list,
-              { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 },
+              { paddingBottom: tabBarHeight + 20 },
             ]}
             ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
             showsVerticalScrollIndicator={false}
@@ -467,7 +497,6 @@ export default function ArchiveScreen() {
                   onPress={() => {
                     Haptics.selectionAsync();
                     setModeFilter(filter);
-                    setExpandedId(null);
                   }}
                   style={[
                     styles.filterPill,
@@ -519,296 +548,268 @@ export default function ArchiveScreen() {
               keyExtractor={(item) => item.id}
               contentContainerStyle={[
                 styles.list,
-                { paddingTop: 10, paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 },
+                { paddingTop: 10, paddingBottom: tabBarHeight + 20 },
               ]}
               ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
               showsVerticalScrollIndicator={false}
               renderItem={({ item }) => {
-            const expanded = expandedId === item.id;
-            const modeLabel = getModeLabel(item.paymentMode, item.cashType, item.absPolicyName);
-            const modeColor = getModeColor(item.paymentMode, item.cashType, colors);
-            const isCopied = copiedId === item.id;
-            const isRevised = item.status === "Revised";
+                const modeLabel = getModeLabel(item.paymentMode, item.cashType, item.absPolicyName);
+                const modeColor = getModeColor(item.paymentMode, item.cashType, colors);
+                const isRevised = supersededOrderIds.has(item.id);
+                const visibleItems = item.items.slice(0, 2);
+                const remainingCount = item.items.length - visibleItems.length;
 
-            return (
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setExpandedId(expanded ? null : item.id);
-                }}
-                activeOpacity={0.85}
-              >
-                <View
-                  style={[
-                    styles.card,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={styles.cardTop}>
-                    <View style={[styles.modeBadge, { backgroundColor: `${modeColor}18` }]}>
-                      <Text style={[styles.modeText, { color: modeColor }]}>{modeLabel}</Text>
+                return (
+                  <View
+                    style={[
+                      styles.card,
+                      {
+                        backgroundColor: isRevised ? colors.muted : colors.card,
+                        borderColor: colors.border,
+                        opacity: isRevised ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    {/* Top Row: Mode pill + Date + Delete */}
+                    <View style={styles.cardTop}>
+                      <View style={[styles.modeBadge, { backgroundColor: `${modeColor}18` }]}>
+                        <Text style={[styles.modeText, { color: modeColor }]}>{modeLabel}</Text>
+                      </View>
+                      <Text style={[styles.date, { color: colors.mutedForeground }]}>
+                        {formatDate(item.date)}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => handleDelete(item.id)}
+                        style={styles.deleteBtn}
+                      >
+                        <Feather name="trash-2" size={15} color={colors.destructive} />
+                      </TouchableOpacity>
                     </View>
-                    <Text style={[styles.date, { color: colors.mutedForeground }]}>
-                      {formatDate(item.date)}
-                    </Text>
-                    <TouchableOpacity
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handleDelete(item.id);
-                      }}
-                      style={styles.deleteBtn}
-                    >
-                      <Feather name="trash-2" size={15} color={colors.destructive} />
-                    </TouchableOpacity>
-                  </View>
 
-                  <View style={styles.revisionTagRow}>
-                    {item.deliveryCheck ? (
-                      <View
-                        style={[
-                          styles.deliveryStatusTag,
-                          item.deliveryCheck.status === "OK"
-                            ? { backgroundColor: `${colors.success}20`, borderColor: colors.success }
-                            : { backgroundColor: "#F9E21928", borderColor: "#b8860b" },
-                        ]}
-                      >
-                        <Feather
-                          name={item.deliveryCheck.status === "OK" ? "check-circle" : "alert-circle"}
-                          size={11}
-                          color={item.deliveryCheck.status === "OK" ? colors.success : "#b8860b"}
-                        />
-                        <Text
-                          style={[
-                            styles.deliveryStatusText,
-                            {
-                              color:
-                                item.deliveryCheck.status === "OK" ? colors.success : "#b8860b",
-                            },
-                          ]}
-                        >
-                          {item.deliveryCheck.status === "OK"
-                            ? "Received - OK"
-                            : "Received - With Changes"}
-                        </Text>
-                      </View>
-                    ) : (
-                      <View
-                        style={[
-                          styles.deliveryStatusTag,
-                          {
-                            backgroundColor: "#9E8EA620",
-                            borderColor: "#9E8EA6",
-                          },
-                        ]}
-                      >
-                        <Feather name="clock" size={11} color="#9E8EA6" />
-                        <Text style={[styles.deliveryStatusText, { color: colors.mutedForeground }]}>
-                          Not Checked Yet
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {isRevised && (
+                    {/* Tags Row: Max 2 tags (Order Status + Delivery Status) */}
                     <View style={styles.revisionTagRow}>
                       <View
                         style={[
                           styles.revisedTag,
-                          { backgroundColor: "#F9E21928", borderColor: "#b8860b" },
-                        ]}
-                      >
-                        <Feather name="repeat" size={11} color="#b8860b" />
-                        <Text style={styles.revisedTagText}>Revised - See New Order</Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {item.revisedFromDate && (
-                    <View style={styles.revisionTagRow}>
-                      <View
-                        style={[
-                          styles.revisedFromTag,
-                          { backgroundColor: `${colors.primary}15`, borderColor: colors.primary },
-                        ]}
-                      >
-                        <Feather name="corner-up-left" size={11} color={colors.primary} />
-                        <Text style={[styles.revisedFromTagText, { color: colors.primary }]}>
-                          Revised from Order on {formatDate(item.revisedFromDate)}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  <View style={styles.statsRow}>
-                    <View style={styles.stat}>
-                      <Text style={[styles.statVal, { color: colors.primary }]}>
-                        {fmt(item.netTotal)}
-                      </Text>
-                      <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
-                        Net Total
-                      </Text>
-                    </View>
-                    <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-                    <View style={styles.stat}>
-                      <Text style={[styles.statVal, { color: colors.foreground }]}>
-                        {item.items.length}
-                      </Text>
-                      <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
-                        Products
-                      </Text>
-                    </View>
-                    <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-                    <View style={styles.stat}>
-                      <Text style={[styles.statVal, { color: colors.success }]}>
-                        -{fmt(item.totalDiscount)}
-                      </Text>
-                      <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
-                        Saved
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.sentActionsRow}>
-                    <TouchableOpacity
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handleReviseAndResend(item);
-                      }}
-                      style={[
-                        styles.reviseBtn,
-                        { backgroundColor: `${colors.primary}15`, borderColor: colors.primary },
-                      ]}
-                      activeOpacity={0.8}
-                    >
-                      <Feather name="refresh-cw" size={14} color={colors.primary} />
-                      <Text style={[styles.reviseBtnText, { color: colors.primary }]}>
-                        Revise & Resend
-                      </Text>
-                    </TouchableOpacity>
-
-                    {!item.deliveryCheck ? (
-                      <TouchableOpacity
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          Haptics.selectionAsync();
-                          router.push({ pathname: "/delivery-check", params: { orderId: item.id } });
-                        }}
-                        style={[
-                          styles.checkDeliveryBtn,
-                          { backgroundColor: colors.primary },
-                        ]}
-                        activeOpacity={0.85}
-                      >
-                        <Feather name="check-square" size={14} color="#fff" />
-                        <Text style={styles.checkDeliveryBtnText}>Check Delivery</Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <View
-                        style={[
-                          styles.checkedStatusPill,
-                          item.deliveryCheck.status === "OK"
-                            ? { backgroundColor: `${colors.success}20`, borderColor: colors.success }
-                            : { backgroundColor: "#F9E21928", borderColor: "#b8860b" },
+                          isRevised
+                            ? { backgroundColor: "#6B647024", borderColor: "#6B6470" }
+                            : { backgroundColor: `${colors.success}20`, borderColor: colors.success },
                         ]}
                       >
                         <Feather
-                          name={item.deliveryCheck.status === "OK" ? "check-circle" : "alert-circle"}
-                          size={13}
-                          color={item.deliveryCheck.status === "OK" ? colors.success : "#b8860b"}
+                          name={isRevised ? "repeat" : "check-circle"}
+                          size={11}
+                          color={isRevised ? "#6B6470" : colors.success}
                         />
                         <Text
                           style={[
-                            styles.checkedStatusPillText,
+                            styles.revisedTagText,
+                            { color: isRevised ? "#6B6470" : colors.success },
+                          ]}
+                        >
+                          {isRevised ? "Revised / Superseded" : "Confirmed"}
+                        </Text>
+                      </View>
+
+                      {item.deliveryCheck ? (
+                        <View
+                          style={[
+                            styles.deliveryStatusTag,
+                            item.deliveryCheck.status === "OK"
+                              ? {
+                                  backgroundColor: `${colors.success}20`,
+                                  borderColor: colors.success,
+                                }
+                              : { backgroundColor: "#F9E21928", borderColor: "#b8860b" },
+                          ]}
+                        >
+                          <Feather
+                            name={
+                              item.deliveryCheck.status === "OK"
+                                ? "check-circle"
+                                : "alert-circle"
+                            }
+                            size={11}
+                            color={
+                              item.deliveryCheck.status === "OK" ? colors.success : "#b8860b"
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.deliveryStatusText,
+                              {
+                                color:
+                                  item.deliveryCheck.status === "OK"
+                                    ? colors.success
+                                    : "#b8860b",
+                              },
+                            ]}
+                          >
+                            {item.deliveryCheck.status === "OK"
+                              ? "Received"
+                              : "Received - With Changes"}
+                          </Text>
+                        </View>
+                      ) : (
+                        <View
+                          style={[
+                            styles.deliveryStatusTag,
                             {
-                              color:
-                                item.deliveryCheck.status === "OK" ? colors.success : "#b8860b",
+                              backgroundColor: "#9E8EA620",
+                              borderColor: "#9E8EA6",
                             },
                           ]}
+                        >
+                          <Feather name="clock" size={11} color="#9E8EA6" />
+                          <Text
+                            style={[styles.deliveryStatusText, { color: colors.mutedForeground }]}
+                          >
+                            Not Checked Yet
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Middle: Product List (first 2 + "+X more", no product code) */}
+                    <View style={styles.cardProductsList}>
+                      {visibleItems.map((prod) => (
+                        <Text
+                          key={`${prod.productCode}-${prod.productName}`}
+                          style={[styles.cardProductLine, { color: colors.foreground }]}
                           numberOfLines={1}
                         >
-                          {item.deliveryCheck.status === "OK"
-                            ? "Received - OK"
-                            : "Received - With Changes"}
+                          {prod.productName} - {prod.quantity}{" "}
+                          {prod.quantity === 1 ? "ctn" : "ctns"}
                         </Text>
+                      ))}
+                      {remainingCount > 0 && (
+                        <Text style={[styles.moreProductsText, { color: colors.mutedForeground }]}>
+                          +{remainingCount} more
+                        </Text>
+                      )}
+                    </View>
+
+                    {/* Bottom: Net Total ONLY (Big, Bold) */}
+                    <View style={[styles.netTotalRow, { borderTopColor: colors.border }]}>
+                      <Text style={[styles.netTotalLabel, { color: colors.foreground }]}>
+                        Net Total:{" "}
+                        <Text style={[styles.netTotalVal, { color: colors.primary }]}>
+                          {fmtRs(item.netTotal)}
+                        </Text>
+                      </Text>
+                    </View>
+
+                    {/* Action Buttons */}
+                    {isRevised ? (
+                      item.deliveryCheck ? (
+                        <View style={styles.cardButtonsWrap}>
+                          <TouchableOpacity
+                            onPress={() => {
+                              Haptics.selectionAsync();
+                              router.push({
+                                pathname: "/delivery-check",
+                                params: { orderId: item.id },
+                              });
+                            }}
+                            style={[
+                              styles.checkDeliveryBtn,
+                              {
+                                backgroundColor: colors.secondary,
+                                borderColor: colors.border,
+                                borderWidth: 1,
+                              },
+                            ]}
+                            activeOpacity={0.85}
+                          >
+                            <Feather name="eye" size={14} color={colors.foreground} />
+                            <Text
+                              style={[
+                                styles.checkDeliveryBtnText,
+                                { color: colors.foreground },
+                              ]}
+                            >
+                              View Delivery
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : null
+                    ) : (
+                      <View style={styles.cardButtonsWrap}>
+                        <View style={styles.sentActionsRow}>
+                          <TouchableOpacity
+                            onPress={() => handleReviseAndResend(item)}
+                            style={[
+                              styles.reviseBtn,
+                              {
+                                backgroundColor: `${colors.primary}15`,
+                                borderColor: colors.primary,
+                              },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <Feather name="refresh-cw" size={14} color={colors.primary} />
+                            <Text style={[styles.reviseBtnText, { color: colors.primary }]}>
+                              Revise & Resend
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            onPress={() => {
+                              Haptics.selectionAsync();
+                              router.push({
+                                pathname: "/delivery-check",
+                                params: { orderId: item.id },
+                              });
+                            }}
+                            style={[
+                              styles.checkDeliveryBtn,
+                              {
+                                backgroundColor: item.deliveryCheck
+                                  ? colors.secondary
+                                  : colors.primary,
+                                borderColor: item.deliveryCheck ? colors.border : colors.primary,
+                                borderWidth: 1,
+                              },
+                            ]}
+                            activeOpacity={0.85}
+                          >
+                            <Feather
+                              name={item.deliveryCheck ? "eye" : "check-square"}
+                              size={14}
+                              color={item.deliveryCheck ? colors.foreground : "#fff"}
+                            />
+                            <Text
+                              style={[
+                                styles.checkDeliveryBtnText,
+                                { color: item.deliveryCheck ? colors.foreground : "#fff" },
+                              ]}
+                            >
+                              {item.deliveryCheck ? "View Delivery" : "Check Delivery"}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        <TouchableOpacity
+                          onPress={() => handleRegenerateOrder(item)}
+                          style={[
+                            styles.regenerateBtn,
+                            {
+                              backgroundColor: `${colors.success}18`,
+                              borderColor: colors.success,
+                            },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Feather name="copy" size={14} color={colors.success} />
+                          <Text style={[styles.regenerateBtnText, { color: colors.success }]}>
+                            Regenerate Order
+                          </Text>
+                        </TouchableOpacity>
                       </View>
                     )}
                   </View>
-
-                  {expanded && (
-                    <View style={[styles.expandedSection, { borderTopColor: colors.border }]}>
-                      {item.items.map((i) => (
-                        <View
-                          key={i.productCode}
-                          style={[styles.itemRow, { borderBottomColor: colors.border }]}
-                        >
-                          <Text
-                            style={[styles.itemName, { color: colors.foreground }]}
-                            numberOfLines={1}
-                          >
-                            {i.productName}
-                          </Text>
-                          <Text style={[styles.itemQty, { color: colors.mutedForeground }]}>
-                            {i.quantity} ctn
-                          </Text>
-                          <Text style={[styles.itemCode, { color: colors.mutedForeground }]}>
-                            #{i.productCode}
-                          </Text>
-                        </View>
-                      ))}
-
-                      <View
-                        style={[
-                          styles.smsSection,
-                          { backgroundColor: colors.background, borderColor: colors.border },
-                        ]}
-                      >
-                        <Text style={[styles.smsLabel, { color: colors.mutedForeground }]}>
-                          SMS TEXT
-                        </Text>
-                        <Text style={[styles.smsText, { color: colors.foreground }]}>
-                          {item.smsText}
-                        </Text>
-                      </View>
-
-                      <TouchableOpacity
-                        onPress={() => handleCopySMS(item.smsText, item.id)}
-                        style={[
-                          styles.copyBtn,
-                          {
-                            backgroundColor: isCopied ? colors.success : colors.secondary,
-                            borderColor: colors.border,
-                          },
-                        ]}
-                        activeOpacity={0.8}
-                      >
-                        <Feather
-                          name={isCopied ? "check" : "copy"}
-                          size={14}
-                          color={isCopied ? "#fff" : colors.foreground}
-                        />
-                        <Text
-                          style={[
-                            styles.copyText,
-                            { color: isCopied ? "#fff" : colors.foreground },
-                          ]}
-                        >
-                          {isCopied ? "Copied!" : "Copy SMS"}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-
-                  <View style={styles.expandHint}>
-                    <Feather
-                      name={expanded ? "chevron-up" : "chevron-down"}
-                      size={16}
-                      color={colors.mutedForeground}
-                    />
-                  </View>
-                </View>
-              </TouchableOpacity>
-            );
-          }}
+                );
+              }}
         />
           )}
         </View>
@@ -919,7 +920,7 @@ const styles = StyleSheet.create({
   modeText: { fontSize: 12, fontFamily: "Inter_700Bold" },
   date: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular" },
   deleteBtn: { padding: 4 },
-  revisionTagRow: { flexDirection: "row" },
+  revisionTagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" },
   revisedTag: {
     flexDirection: "row",
     alignItems: "center",
@@ -930,16 +931,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   revisedTagText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#b8860b" },
-  revisedFromTag: {
+  cardProductsList: { gap: 4 },
+  cardProductLine: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  moreProductsText: { fontSize: 12, fontFamily: "Inter_600SemiBold", marginTop: 1 },
+  netTotalRow: { borderTopWidth: 1, paddingTop: 10 },
+  netTotalLabel: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  netTotalVal: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  cardButtonsWrap: { gap: 8 },
+  regenerateBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 100,
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
     borderWidth: 1,
   },
-  revisedFromTagText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  regenerateBtnText: { fontSize: 13, fontFamily: "Inter_700Bold" },
   statsRow: { flexDirection: "row", alignItems: "center" },
   stat: { flex: 1, alignItems: "center", gap: 3 },
   statVal: { fontSize: 15, fontFamily: "Inter_700Bold" },

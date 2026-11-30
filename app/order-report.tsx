@@ -3,6 +3,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import {
   buildOrderNumberMap,
+  computeProductSalesGroups,
   fmtRs,
   formatDateTime,
   formatShortDate,
@@ -50,7 +51,7 @@ export default function OrderReportScreen() {
   const { colors } = useTheme();
   const { data } = useAppData();
   const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [datePreset, setDatePreset] = useState<ReportDatePreset>("month");
   const [customStartDate, setCustomStartDate] = useState<string>(getTodayYMD());
@@ -87,6 +88,17 @@ export default function OrderReportScreen() {
       totalFinal,
     };
   }, [filteredOrders]);
+
+  const productGroups = useMemo(
+    () =>
+      computeProductSalesGroups(
+        filteredOrders,
+        data.products,
+        data.categoryDiscounts,
+        data.absPolicies
+      ),
+    [filteredOrders, data.products, data.categoryDiscounts, data.absPolicies]
+  );
 
   const dateRangeLabel = `${formatShortDate(rangeStart.toISOString())} – ${formatShortDate(
     rangeEnd.toISOString()
@@ -176,7 +188,7 @@ export default function OrderReportScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />
@@ -404,7 +416,7 @@ export default function OrderReportScreen() {
                     Order Type
                   </Text>
                   <Text style={[styles.thText, styles.colRevised, { color: colors.foreground }]}>
-                    Revised
+                    Status
                   </Text>
                   <Text style={[styles.thText, styles.colDelivery, { color: colors.foreground }]}>
                     Delivery
@@ -471,9 +483,9 @@ export default function OrderReportScreen() {
                             styles.statusChip,
                             {
                               backgroundColor: rev.isRevised
-                                ? "#F9E21928"
-                                : colors.secondary,
-                              borderColor: rev.isRevised ? "#b8860b" : colors.border,
+                                ? "#EA580C20"
+                                : `${colors.success}20`,
+                              borderColor: rev.isRevised ? "#EA580C" : colors.success,
                             },
                           ]}
                         >
@@ -481,7 +493,7 @@ export default function OrderReportScreen() {
                             style={[
                               styles.statusChipText,
                               {
-                                color: rev.isRevised ? "#b8860b" : colors.mutedForeground,
+                                color: rev.isRevised ? "#EA580C" : colors.success,
                               },
                             ]}
                           >
@@ -530,6 +542,94 @@ export default function OrderReportScreen() {
                 })}
               </View>
             </ScrollView>
+          )}
+        </View>
+
+        {/* Product Summary Grouped by BaseName + Packsize */}
+        <View
+          style={[
+            styles.tableCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.tableTopHeader}>
+            <Text style={[styles.tableTitle, { color: colors.foreground }]}>
+              Product Summary ({productGroups.length})
+            </Text>
+            <Text style={[styles.tableHint, { color: colors.mutedForeground }]}>
+              Grouped by product &amp; size
+            </Text>
+          </View>
+
+          {productGroups.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <Feather name="package" size={30} color={colors.mutedForeground} />
+              <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
+                No products in selected orders
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.groupListWrap}>
+              {productGroups.map((group) => (
+                <View
+                  key={group.groupKey}
+                  style={[
+                    styles.groupCard,
+                    { backgroundColor: colors.background, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.groupHeaderRow}>
+                    <Text style={[styles.groupTitle, { color: colors.foreground }]}>
+                      {group.displayTitle}
+                    </Text>
+                    <Text style={[styles.groupTotalVal, { color: colors.primary }]}>
+                      {fmtRs(group.totalNetValue)}
+                    </Text>
+                  </View>
+                  <Text style={[styles.groupSubTotal, { color: colors.mutedForeground }]}>
+                    Total: {group.totalCtns} {group.totalCtns === 1 ? "ctn" : "ctns"} across{" "}
+                    {group.orderCount} {group.orderCount === 1 ? "order" : "orders"}
+                  </Text>
+                  <View style={[styles.codeBreakdownList, { borderTopColor: colors.border }]}>
+                    {group.codes.map((c) => (
+                      <View key={c.productCode} style={styles.codeBreakdownRow}>
+                        <Text style={[styles.codeBreakdownCode, { color: colors.foreground }]}>
+                          #{c.productCode}
+                        </Text>
+                        <View
+                          style={[
+                            styles.codeStatusTag,
+                            {
+                              backgroundColor: c.isInactive
+                                ? colors.muted
+                                : `${colors.success}18`,
+                              borderColor: c.isInactive ? colors.border : colors.success,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.codeStatusText,
+                              {
+                                color: c.isInactive ? colors.mutedForeground : colors.success,
+                              },
+                            ]}
+                          >
+                            {c.isInactive ? "Inactive" : "Active"}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[styles.codeBreakdownStats, { color: colors.mutedForeground }]}
+                        >
+                          {c.totalCtns} {c.totalCtns === 1 ? "ctn" : "ctns"} ·{" "}
+                          {fmtRs(c.totalNetValue)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </View>
           )}
         </View>
       </ScrollView>
@@ -715,6 +815,29 @@ const styles = StyleSheet.create({
   emptyWrap: { alignItems: "center", paddingVertical: 34, paddingHorizontal: 24, gap: 8 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
   emptySub: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
+
+  groupListWrap: { paddingHorizontal: 12, paddingBottom: 12, gap: 10 },
+  groupCard: { borderRadius: 10, borderWidth: 1, padding: 11, gap: 6 },
+  groupHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  groupTitle: { flex: 1, fontSize: 13, fontFamily: "Inter_700Bold" },
+  groupTotalVal: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  groupSubTotal: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  codeBreakdownList: { borderTopWidth: 1, paddingTop: 6, gap: 5 },
+  codeBreakdownRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  codeBreakdownCode: { fontSize: 11, fontFamily: "Inter_700Bold" },
+  codeStatusTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 100,
+    borderWidth: 1,
+  },
+  codeStatusText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  codeBreakdownStats: { fontSize: 11, fontFamily: "Inter_500Medium", marginLeft: "auto" },
 
   modalOverlay: {
     flex: 1,

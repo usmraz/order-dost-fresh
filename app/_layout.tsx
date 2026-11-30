@@ -9,16 +9,18 @@ import * as Font from "expo-font";
 import * as Notifications from "expo-notifications";
 import { router, Stack, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LicenseBanner } from "@/components/LicenseBanner";
 import { LicenseLock } from "@/components/LicenseLock";
 import { AppDataProvider, useAppData } from "@/context/AppDataContext";
 import { OrderProvider } from "@/context/OrderContext";
+import { StockProvider } from "@/context/StockContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import {
   checkAndSyncAbsNotifications,
@@ -32,8 +34,9 @@ import {
   getDeviceId,
   isCacheFresh,
   LicenseStatus,
-  NO_INTERNET_REASON,
+  OFFLINE_VERIFY_REASON,
   refreshLicenseInBackground,
+  subscribeToNetworkReconnect,
 } from "@/utils/license";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -115,19 +118,29 @@ function RootLayoutNav({ licenseStatus }: { licenseStatus: LicenseStatus }) {
 
   return (
     <>
-      {licenseStatus.type === "trial" && licenseStatus.daysLeft !== undefined && (
-        <LicenseBanner daysLeft={licenseStatus.daysLeft} />
-      )}
+      {licenseStatus.type === "offline" ? (
+        <LicenseBanner type="offline" />
+      ) : licenseStatus.type === "trial" && licenseStatus.daysLeft !== undefined ? (
+        <LicenseBanner type="trial" daysLeft={licenseStatus.daysLeft} />
+      ) : null}
       <Stack screenOptions={{ headerBackTitle: "Back" }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="delivery-check" options={{ headerShown: false }} />
         <Stack.Screen name="order-report" options={{ headerShown: false }} />
         <Stack.Screen name="order-detail" options={{ headerShown: false }} />
         <Stack.Screen name="order-outcome-report" options={{ headerShown: false }} />
+        <Stack.Screen name="purchases-by-payment-mode" options={{ headerShown: false }} />
+        <Stack.Screen name="purchases-by-category" options={{ headerShown: false }} />
+        <Stack.Screen name="purchases-by-abs-policy" options={{ headerShown: false }} />
+        <Stack.Screen name="credit-ledger" options={{ headerShown: false }} />
+        <Stack.Screen name="stock-sales" options={{ headerShown: false }} />
+        <Stack.Screen name="stock-manual" options={{ headerShown: false }} />
+        <Stack.Screen name="stock-photo" options={{ headerShown: false }} />
         <Stack.Screen name="settings/products" options={{ headerShown: false }} />
         <Stack.Screen name="settings/categories" options={{ headerShown: false }} />
         <Stack.Screen name="settings/abs" options={{ headerShown: false }} />
         <Stack.Screen name="settings/backup" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/home" options={{ headerShown: false }} />
       </Stack>
     </>
   );
@@ -137,6 +150,8 @@ export default function RootLayout() {
   const [appReady, setAppReady] = useState(false);
   const [licenseStatus, setLicenseStatus] = useState<LicenseStatus | null>(null);
   const [deviceId, setDeviceId] = useState("");
+  const retryCountRef = useRef(0);
+  const retryInFlightRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,19 +190,19 @@ export default function RootLayout() {
         SplashScreen.hideAsync().catch(() => {});
 
         if (cached) {
-          // Cache-first: show app (or lock if previously denied) immediately
+          // Cache-first: show app immediately
           setLicenseStatus(cached);
 
-          // Skip network check if last successful check was < 24 hours ago
+          // Retry in background if cache is >= 24h old or was offline
           if (!isCacheFresh(cached)) {
             refreshLicenseInBackground(id).then((fresh) => {
-              if (!cancelled && fresh) {
+              if (!cancelled) {
                 setLicenseStatus(fresh);
               }
             });
           }
         } else {
-          // First install (no saved license): check server with 3s timeout
+          // First install (no saved license): check server with 15s timeout (fail-open)
           const initial = await checkInitialLicense(id);
           if (!cancelled) {
             setLicenseStatus(initial);
@@ -197,9 +212,9 @@ export default function RootLayout() {
         console.warn("Prepare error:", e);
         if (!cancelled) {
           setLicenseStatus({
-            status: "denied",
-            type: "denied",
-            reason: NO_INTERNET_REASON,
+            status: "approved",
+            type: "offline",
+            reason: OFFLINE_VERIFY_REASON,
             checkedAt: Date.now(),
           });
           setAppReady(true);
@@ -217,6 +232,61 @@ export default function RootLayout() {
     };
   }, []);
 
+  // In-session background retry (60s intervals, max 3 retries) + immediate retry on network reconnect
+  useEffect(() => {
+    if (!deviceId || !licenseStatus || licenseStatus.type !== "offline") {
+      if (licenseStatus && licenseStatus.type !== "offline") {
+        retryCountRef.current = 0;
+      }
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const runSilentRetry = async (countAgainstCap: boolean) => {
+      if (cancelled || retryInFlightRef.current) return;
+      if (countAgainstCap && retryCountRef.current >= 3) return;
+
+      retryInFlightRef.current = true;
+      if (countAgainstCap) {
+        retryCountRef.current += 1;
+      }
+
+      try {
+        const next = await refreshLicenseInBackground(deviceId);
+        if (!cancelled) {
+          setLicenseStatus(next);
+          if (next.type === "offline" && retryCountRef.current < 3) {
+            scheduleNextRetry();
+          }
+        }
+      } finally {
+        retryInFlightRef.current = false;
+      }
+    };
+
+    const scheduleNextRetry = () => {
+      if (cancelled || retryCountRef.current >= 3) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        runSilentRetry(true);
+      }, 60000);
+    };
+
+    scheduleNextRetry();
+
+    const unsubscribeReconnect = subscribeToNetworkReconnect(() => {
+      runSilentRetry(false);
+    });
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      unsubscribeReconnect();
+    };
+  }, [deviceId, licenseStatus]);
+
   const handleRetry = async () => {
     const result = await forceRecheck();
     setLicenseStatus(result);
@@ -225,15 +295,18 @@ export default function RootLayout() {
   // Still loading
   if (!appReady || !licenseStatus) {
     return (
-      <View style={styles.loading}>
-        <View style={styles.splashLogoCircle}>
-          <Text style={styles.splashLogoText}>OD</Text>
-        </View>
-        <Text style={styles.splashTitle}>Order Dost</Text>
-        <View style={styles.splashAccentLine} />
-        <ActivityIndicator size="large" color="#F9E219" style={{ marginTop: 8 }} />
-        <Text style={styles.loadingText}>Starting Order Dost...</Text>
-      </View>
+      <SafeAreaProvider>
+        <StatusBar style="light" backgroundColor="#7A2B83" />
+        <SafeAreaView style={styles.loading} edges={["top", "bottom"]}>
+          <View style={styles.splashLogoCircle}>
+            <Text style={styles.splashLogoText}>OD</Text>
+          </View>
+          <Text style={styles.splashTitle}>Order Dost</Text>
+          <View style={styles.splashAccentLine} />
+          <ActivityIndicator size="large" color="#F9E219" style={{ marginTop: 8 }} />
+          <Text style={styles.loadingText}>Starting Order Dost...</Text>
+        </SafeAreaView>
+      </SafeAreaProvider>
     );
   }
 
@@ -241,11 +314,14 @@ export default function RootLayout() {
   if (licenseStatus.status === "denied") {
     return (
       <SafeAreaProvider>
-        <LicenseLock
-          deviceId={deviceId}
-          reason={licenseStatus.reason}
-          onRetry={handleRetry}
-        />
+        <StatusBar style="light" backgroundColor="#0f172a" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: "#0f172a" }} edges={["top", "bottom"]}>
+          <LicenseLock
+            deviceId={deviceId}
+            reason={licenseStatus.reason}
+            onRetry={handleRetry}
+          />
+        </SafeAreaView>
       </SafeAreaProvider>
     );
   }
@@ -253,19 +329,24 @@ export default function RootLayout() {
   // Approved (active, trial, or offline) — load app normally
   return (
     <SafeAreaProvider>
-      <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <AppDataProvider>
-            <ThemeProvider>
-              <OrderProvider>
-                <GestureHandlerRootView style={{ flex: 1 }}>
-                  <RootLayoutNav licenseStatus={licenseStatus} />
-                </GestureHandlerRootView>
-              </OrderProvider>
-            </ThemeProvider>
-          </AppDataProvider>
-        </QueryClientProvider>
-      </ErrorBoundary>
+      <StatusBar style="light" backgroundColor="#7A2B83" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#7A2B83" }} edges={["top", "left", "right"]}>
+        <ErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <AppDataProvider>
+              <StockProvider>
+                <ThemeProvider>
+                  <OrderProvider>
+                    <GestureHandlerRootView style={{ flex: 1 }}>
+                      <RootLayoutNav licenseStatus={licenseStatus} />
+                    </GestureHandlerRootView>
+                  </OrderProvider>
+                </ThemeProvider>
+              </StockProvider>
+            </AppDataProvider>
+          </QueryClientProvider>
+        </ErrorBoundary>
+      </SafeAreaView>
     </SafeAreaProvider>
   );
 }

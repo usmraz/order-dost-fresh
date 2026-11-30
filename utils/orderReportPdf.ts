@@ -5,6 +5,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import {
+  computeProductSalesGroups,
   computeReportSummary,
   fmtRs,
   formatDateTime,
@@ -25,7 +26,7 @@ function escapeHtml(text: string): string {
 
 function buildDiffHtml(order: ArchivedOrder, allOrders: ArchivedOrder[]): string {
   const rev = getOrderRevisionSummary(order, allOrders);
-  if (!rev.isRevised) {
+  if (!rev.hasRevisionDetails) {
     return `<div class="sub-box"><div class="sub-title">Revised Details</div><div>-</div></div>`;
   }
 
@@ -226,7 +227,50 @@ export function buildOrderReportPdfHtml(params: BuildReportPdfHtmlParams): strin
   } = params;
 
   const summary = computeReportSummary(orders, products, categoryDiscounts, absPolicies);
+  const productGroups = computeProductSalesGroups(
+    orders,
+    products,
+    categoryDiscounts,
+    absPolicies
+  );
   const generatedOn = formatDateTime(new Date().toISOString());
+
+  const productGroupsHtml =
+    productGroups.length === 0
+      ? ""
+      : `<div class="summary-box">
+          <div class="summary-title">Product Summary (Grouped by Product &amp; Packsize)</div>
+          <table class="items-table">
+            <thead>
+              <tr>
+                <th>Product &amp; Packsize</th>
+                <th class="num">Total Ctns</th>
+                <th class="num">Total Net</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${productGroups
+                .map((g) => {
+                  const breakdown = g.codes
+                    .map(
+                      (c) =>
+                        `#${escapeHtml(c.productCode)} (${c.isInactive ? "Inactive" : "Active"}): ${
+                          c.totalCtns
+                        } ctn${c.totalCtns === 1 ? "" : "s"} &middot; ${escapeHtml(
+                          fmtRs(c.totalNetValue)
+                        )}`
+                    )
+                    .join("<br/>");
+                  return `<tr>
+                    <td><strong>${escapeHtml(g.displayTitle)}</strong><div class="muted" style="font-size:8px;margin-top:2px;">${breakdown}</div></td>
+                    <td class="num"><strong>${g.totalCtns}</strong></td>
+                    <td class="num"><strong>${escapeHtml(fmtRs(g.totalNetValue))}</strong></td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>`;
 
   const orderBlocks =
     orders.length === 0
@@ -496,6 +540,8 @@ export function buildOrderReportPdfHtml(params: BuildReportPdfHtmlParams): strin
       </tr>
     </table>
   </div>
+
+  ${productGroupsHtml}
 
   ${orderBlocks}
 </body>

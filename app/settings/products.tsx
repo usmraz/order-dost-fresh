@@ -1,9 +1,18 @@
 import { CategoryBadge } from "@/components/CategoryBadge";
+import { PriceListUpdateModal } from "@/components/PriceListUpdateModal";
 import { CATEGORIES, Category, Product } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
+import { confirmAction } from "@/utils/confirm";
+import {
+  base64ToUint8Array,
+  comparePdfWithProducts,
+  parsePriceListPdfBytes,
+  PriceListComparison,
+} from "@/utils/priceListPdf";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -108,7 +117,10 @@ async function getOrRequestBackupsSafDir(): Promise<string | null> {
   return targetDir;
 }
 
-async function createProductsBackupFile(products: Product[]): Promise<{
+async function createProductsBackupFile(
+  products: Product[],
+  promptSafIfNeeded = true
+): Promise<{
   fileName: string;
   location: string;
 }> {
@@ -138,7 +150,9 @@ async function createProductsBackupFile(products: Product[]): Promise<{
   }
 
   if (Platform.OS === "android") {
-    const safDir = await getOrRequestBackupsSafDir();
+    const safDir = promptSafIfNeeded
+      ? await getOrRequestBackupsSafDir()
+      : await getSavedSafDirIfValid();
     if (safDir) {
       const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
         safDir,
@@ -176,6 +190,17 @@ async function createProductsBackupFile(products: Product[]): Promise<{
   };
 }
 
+function formatPriceUpdateDate(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-PK", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 const BLANK_PRODUCT: Omit<Product, "code"> & { code: string } = {
   code: "",
   name: "",
@@ -188,9 +213,9 @@ const ALL_CATEGORIES = [null, ...CATEGORIES] as (Category | null)[];
 
 export default function ProductManagerScreen() {
   const { colors } = useTheme();
-  const { data, updateProduct, addProduct, deleteProduct } = useAppData();
+  const { data, setProducts, updateProduct, addProduct, deleteProduct } = useAppData();
   const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 8;
 
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState<Category | null>(null);
@@ -201,6 +226,12 @@ export default function ProductManagerScreen() {
   const [isNew, setIsNew] = useState(false);
   const [form, setForm] = useState<Product>(BLANK_PRODUCT as Product);
   const [saveError, setSaveError] = useState("");
+
+  // Price List PDF Update state
+  const [parsingPdf, setParsingPdf] = useState(false);
+  const [pdfModalVisible, setPdfModalVisible] = useState(false);
+  const [pdfFileName, setPdfFileName] = useState("");
+  const [pdfComparison, setPdfComparison] = useState<PriceListComparison | null>(null);
 
   // Confirmation popup state for Archive / Delete
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -345,13 +376,86 @@ export default function ProductManagerScreen() {
     setBackupErrorMsg("");
   };
 
+  const handleUploadPriceListPdf = async () => {
+    if (parsingPdf) return;
+    Haptics.selectionAsync();
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "*/*"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (res.canceled || !res.assets || res.assets.length === 0) {
+        return;
+      }
+
+      const asset = res.assets[0];
+      if (!asset.name || !asset.name.toLowerCase().endsWith(".pdf")) {
+        confirmAction(
+          "Invalid File",
+          "Please select a valid Price List PDF (.pdf) file.",
+          () => {},
+          "OK"
+        );
+        return;
+      }
+
+      setParsingPdf(true);
+      let pdfBytes: Uint8Array;
+      if (Platform.OS === "web") {
+        if (asset.file) {
+          const buf = await asset.file.arrayBuffer();
+          pdfBytes = new Uint8Array(buf);
+        } else {
+          const resp = await fetch(asset.uri);
+          const buf = await resp.arrayBuffer();
+          pdfBytes = new Uint8Array(buf);
+        }
+      } else {
+        const b64 = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        pdfBytes = base64ToUint8Array(b64);
+      }
+
+      const parsed = parsePriceListPdfBytes(pdfBytes);
+      if (parsed.rows.length === 0) {
+        confirmAction(
+          "No Products Found",
+          parsed.rawSpanCount === 0
+            ? "Could not extract text from this PDF. If it is a scanned image PDF, please upload a text-based Price List PDF."
+            : "No valid Price List rows (Productname | CODE | Packsize | Packing | MRP) were found in this PDF.",
+          () => {},
+          "OK"
+        );
+        return;
+      }
+
+      const comparison = comparePdfWithProducts(parsed.rows, data.products, data.orders);
+      setPdfFileName(asset.name);
+      setPdfComparison(comparison);
+      setPdfModalVisible(true);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err: any) {
+      confirmAction(
+        "PDF Read Error",
+        err?.message ?? "Could not read or parse the selected PDF file.",
+        () => {},
+        "OK"
+      );
+    } finally {
+      setParsingPdf(false);
+    }
+  };
+
   const catCount = catFilter
     ? data.products.filter((p) => p.category === catFilter).length
     : data.products.length;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 8 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
         </TouchableOpacity>
@@ -363,6 +467,37 @@ export default function ProductManagerScreen() {
         </View>
         <TouchableOpacity onPress={openNew} style={[styles.addBtn, { backgroundColor: "#FFFFFF22" }]}>
           <Feather name="plus" size={20} color="#fff" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Upload Price List PDF action bar */}
+      <View
+        style={[
+          styles.pdfActionBar,
+          { backgroundColor: colors.card, borderBottomColor: colors.border },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={handleUploadPriceListPdf}
+          disabled={parsingPdf}
+          style={[
+            styles.uploadPdfBtn,
+            {
+              backgroundColor: colors.secondary,
+              borderColor: colors.primary,
+              opacity: parsingPdf ? 0.7 : 1,
+            },
+          ]}
+          activeOpacity={0.8}
+        >
+          {parsingPdf ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Feather name="upload" size={16} color={colors.primary} />
+          )}
+          <Text style={[styles.uploadPdfBtnText, { color: colors.primary }]}>
+            {parsingPdf ? "Parsing Price List PDF..." : "Upload Price List PDF"}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -430,7 +565,7 @@ export default function ProductManagerScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Status Filter Row: All / Active / Archived */}
+      {/* Status Filter Row: All / Active / Inactive */}
       <View
         style={[
           styles.statusFilterBar,
@@ -441,7 +576,7 @@ export default function ProductManagerScreen() {
           [
             { key: "all", label: `All (${data.products.length})` },
             { key: "active", label: `Active (${activeCount})` },
-            { key: "archived", label: `Archived (${archivedCount})` },
+            { key: "archived", label: `Inactive (${archivedCount})` },
           ] as const
         ).map((tab) => {
           const selected = statusFilter === tab.key;
@@ -578,7 +713,7 @@ export default function ProductManagerScreen() {
                             { color: colors.mutedForeground },
                           ]}
                         >
-                          Archived
+                          Inactive
                         </Text>
                       </View>
                     )}
@@ -589,12 +724,19 @@ export default function ProductManagerScreen() {
                   <View style={styles.productMeta}>
                     <CategoryBadge category={item.category} />
                     <Text style={[styles.productPackSize, { color: colors.mutedForeground }]}>
-                      {item.packSize}
+                      {item.packSize} / ctn{item.unitSize ? ` · ${item.unitSize}` : ""}
                     </Text>
                   </View>
-                  <Text style={[styles.productPrice, { color: colors.primary }]}>
-                    ₨ {item.pricePerPack.toLocaleString("en-PK")} / pack
-                  </Text>
+                  <View style={styles.priceDateRow}>
+                    <Text style={[styles.productPrice, { color: colors.primary }]}>
+                      ₨ {item.pricePerPack.toLocaleString("en-PK")} / pack
+                    </Text>
+                    {item.lastPriceUpdate ? (
+                      <Text style={[styles.lastUpdateText, { color: colors.mutedForeground }]}>
+                        Updated {formatPriceUpdateDate(item.lastPriceUpdate)}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
 
                 <TouchableOpacity
@@ -1034,6 +1176,20 @@ export default function ProductManagerScreen() {
           </ScrollView>
         </View>
       </Modal>
+
+      {/* Price List PDF Update Summary & Apply Modal */}
+      <PriceListUpdateModal
+        visible={pdfModalVisible}
+        fileName={pdfFileName}
+        comparison={pdfComparison}
+        currentProducts={data.products}
+        onBackupBeforeApply={(products) => createProductsBackupFile(products, false)}
+        onApplyProducts={(nextProducts) => setProducts(nextProducts)}
+        onClose={() => {
+          setPdfModalVisible(false);
+          setPdfComparison(null);
+        }}
+      />
     </View>
   );
 }
@@ -1057,6 +1213,25 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+  },
+  pdfActionBar: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  uploadPdfBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1.5,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  uploadPdfBtnText: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
   },
 
   // Filter bar — search + dropdown in one row
@@ -1163,7 +1338,9 @@ const styles = StyleSheet.create({
   productName: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   productMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
   productPackSize: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  priceDateRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   productPrice: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  lastUpdateText: { fontSize: 10, fontFamily: "Inter_500Medium" },
   editIconBtn: {
     width: 34,
     height: 34,

@@ -37,6 +37,9 @@ export interface Product {
   packSize: string;
   pricePerPack: number;
   archived?: boolean;
+  unitSize?: string;
+  baseName?: string;
+  lastPriceUpdate?: string;
 }
 
 export const DEFAULT_PRODUCTS: Product[] = [

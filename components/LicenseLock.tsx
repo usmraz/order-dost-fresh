@@ -43,9 +43,20 @@ export function LicenseLock({ deviceId, reason, onRetry }: Props) {
       </Text>
 
       {reason ? (
-        <Text style={styles.reason}>
-          {reason === "Trial expired" ? "Your 10-day trial has expired." : reason}
-        </Text>
+        <View style={styles.reasonBox}>
+          <Feather
+            name={
+              reason === "Device Disabled" || reason === "Trial expired"
+                ? "slash"
+                : "wifi-off"
+            }
+            size={14}
+            color="#ef4444"
+          />
+          <Text style={styles.reason}>
+            {reason === "Trial expired" ? "Your 10-day trial has expired." : reason}
+          </Text>
+        </View>
       ) : null}
 
       <View style={styles.deviceBox}>
@@ -113,9 +124,21 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
   },
+  reasonBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#ef444418",
+    borderWidth: 1,
+    borderColor: "#ef444444",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
   reason: {
     fontSize: 13,
-    fontFamily: "Inter_500Medium",
+    fontFamily: "Inter_600SemiBold",
     color: "#ef4444",
     textAlign: "center",
   },

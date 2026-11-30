@@ -1,10 +1,11 @@
 import { Feather } from "@expo/vector-icons";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { Href, router } from "expo-router";
 import React from "react";
 import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppData } from "@/context/AppDataContext";
+import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
 
 type ThemeMode = "light" | "dark" | "system";
@@ -52,18 +53,20 @@ function MenuItem({ icon, label, subtitle, onPress, badge, badgeColor }: MenuIte
 export default function SettingsScreen() {
   const { colors, mode, setMode, isDark } = useTheme();
   const { data, getActivePolicies } = useAppData();
-  const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const { batches } = useStock();
+  const activeStockBatches = batches.filter((b) => b.quantityRemaining > 0).length;
+  const tabBarHeight = useBottomTabBarHeight();
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
   const activePolicies = getActivePolicies();
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <Text style={styles.headerTitle}>Settings</Text>
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
+        contentContainerStyle={[styles.scroll, { paddingBottom: tabBarHeight + 20 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Theme */}
@@ -91,6 +94,12 @@ export default function SettingsScreen() {
           <Text style={[styles.themeNote, { color: colors.mutedForeground }]}>
             Currently: {isDark ? "Dark" : "Light"} mode
           </Text>
+          <MenuItem
+            icon="layout"
+            label="Home Screen Settings"
+            subtitle="Show or hide sections on Home"
+            onPress={() => router.push("/settings/home")}
+          />
         </View>
 
         {/* Reports */}
@@ -108,11 +117,43 @@ export default function SettingsScreen() {
             subtitle="Revised orders, delivery checks & shortages"
             onPress={() => router.push("/order-outcome-report")}
           />
+          <MenuItem
+            icon="credit-card"
+            label="Purchases by Payment Mode"
+            subtitle="Monthly net totals by Cash, ABS, Credit & BG"
+            onPress={() => router.push("/purchases-by-payment-mode")}
+          />
+          <MenuItem
+            icon="layers"
+            label="Purchases by Category"
+            subtitle="Monthly net totals by product category"
+            onPress={() => router.push("/purchases-by-category")}
+          />
+          <MenuItem
+            icon="star"
+            label="Purchases by ABS Policy"
+            subtitle="Monthly net totals grouped by ABS policy"
+            onPress={() => router.push("/purchases-by-abs-policy")}
+          />
+          <MenuItem
+            icon="clock"
+            label="Credit Ledger"
+            subtitle="90-day credit payables, due dates & mark paid"
+            onPress={() => router.push("/credit-ledger")}
+          />
         </View>
 
         {/* Data managers */}
         <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>DATA MANAGEMENT</Text>
+          <MenuItem
+            icon="box"
+            label="Stock Management"
+            subtitle="Batches, FIFO sales entry, manual & photo sheet"
+            onPress={() => router.push("/stock" as Href)}
+            badge={activeStockBatches > 0 ? `${activeStockBatches}` : undefined}
+            badgeColor="#4f7942"
+          />
           <MenuItem
             icon="archive"
             label="Archive"

@@ -27,7 +27,7 @@ export default function CategoryManagerScreen() {
   const { colors } = useTheme();
   const { data, updateCategory } = useAppData();
   const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 8;
   const [editingCat, setEditingCat] = useState<Category | null>(null);
   const [draftRates, setDraftRates] = useState<DraftRates>({ Cash: "0", BG: "0", Credit: "0" });
   const [saved, setSaved] = useState<Category | null>(null);
@@ -78,7 +78,7 @@ export default function CategoryManagerScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 8 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
         </TouchableOpacity>

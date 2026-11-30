@@ -1,11 +1,13 @@
 import { CategoryBadge } from "@/components/CategoryBadge";
-import { Product } from "@/constants/defaultData";
-import { useAppData } from "@/context/AppDataContext";
+import { CATEGORIES, Category, Product } from "@/constants/defaultData";
+import { isProductCoveredByPolicy, useAppData } from "@/context/AppDataContext";
 import {
   buildDraftOrder,
   calculateItemTotal,
   calculateOrderTotal,
+  getItemDiscountRate,
   OrderItem,
+  PaymentMode,
   useOrder,
 } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -16,6 +18,7 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -24,7 +27,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const PAYMENT_MODES = ["Cash", "BG", "Credit"] as const;
 
@@ -58,18 +60,33 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
   const [packsError, setPacksError] = useState("");
 
   // ABS detection — computed before selectedPolicyId so we can use it as default
-  const activePolicies = useMemo(() => getActivePolicies(), [data.absPolicies]);
+  const activePolicies = useMemo(() => getActivePolicies(), [getActivePolicies]);
   const eligiblePolicies = useMemo(() =>
     state.paymentMode === "Cash"
-      ? activePolicies.filter((p) => p.productCodes.length === 0 || p.productCodes.includes(product.code))
+      ? activePolicies.filter((p) => isProductCoveredByPolicy(product.code, p))
       : [],
     [activePolicies, product.code, state.paymentMode]
   );
 
-  // Init policy: use existing item's policy if editing, auto-select if only 1 eligible, else null
+  // Init policy: preserve existing item's policy if editing, else auto-select highest extraDiscountPercent
   const existingItem = state.items.find((i) => i.product.code === product.code);
-  const defaultPolicyId = existingItem?.absPolicyId ?? (eligiblePolicies.length === 1 ? eligiblePolicies[0].id : null);
+  const bestEligiblePolicy = useMemo(() => {
+    if (eligiblePolicies.length === 0) return null;
+    return eligiblePolicies.reduce((max, p) =>
+      p.extraDiscountPercent > max.extraDiscountPercent ? p : max
+    );
+  }, [eligiblePolicies]);
+  const defaultPolicyId = existingItem
+    ? existingItem.absPolicyId
+    : (bestEligiblePolicy?.id ?? null);
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(defaultPolicyId);
+
+  useEffect(() => {
+    setQtyText(initialQty.toString());
+    setPacksText(packSize > 0 ? String(initialQty * packSize) : "");
+    setPacksError("");
+    setSelectedPolicyId(defaultPolicyId);
+  }, [product.code, initialQty, packSize, defaultPolicyId]);
 
   const qty = Math.max(1, parseInt(qtyText, 10) || 1);
 
@@ -307,23 +324,77 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
 // ── Order Item Card ───────────────────────────────────────────────────────────
 interface OrderItemCardProps {
   item: OrderItem;
+  isExpanded: boolean;
+  onToggleExpand: () => void;
   onQuantityChange: (qty: number) => void;
+  onRequestPriceUpdate: (newPrice: number) => void;
+  onRequestCategoryUpdate: (newCategory: Category) => void;
+  onPolicyChange: (policyId: string | null) => void;
+  onPaymentModeChange: (mode: PaymentMode) => void;
+  onAdditionalDiscountChange: (discount: number) => void;
   onDelete: () => void;
 }
 
 function OrderItemCard({
   item,
+  isExpanded,
+  onToggleExpand,
   onQuantityChange,
+  onRequestPriceUpdate,
+  onRequestCategoryUpdate,
+  onPolicyChange,
+  onPaymentModeChange,
+  onAdditionalDiscountChange,
   onDelete,
 }: OrderItemCardProps) {
   const { colors, isDark } = useTheme();
   const { state } = useOrder();
-  const { data, getEffectiveABSDiscount } = useAppData();
+  const { data, getActivePolicies, getEffectiveABSDiscount } = useAppData();
   const [qtyText, setQtyText] = useState(String(item.quantity));
+  const [isEditingPrice, setIsEditingPrice] = useState(false);
+  const [priceText, setPriceText] = useState(String(item.product.pricePerPack));
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
+  const [absDropdownOpen, setAbsDropdownOpen] = useState(false);
+  const [isEditingAddDisc, setIsEditingAddDisc] = useState(false);
+  const [addDiscText, setAddDiscText] = useState(String(item.additionalDiscount ?? 0));
+  const priceInputRef = useRef<TextInput>(null);
+  const priceConfirmingRef = useRef(false);
 
   useEffect(() => {
     setQtyText(String(item.quantity));
   }, [item.quantity]);
+
+  useEffect(() => {
+    if (!isEditingPrice) {
+      setPriceText(String(item.product.pricePerPack));
+    }
+  }, [item.product.pricePerPack, isEditingPrice]);
+
+  useEffect(() => {
+    if (!isEditingAddDisc) {
+      setAddDiscText(String(item.additionalDiscount ?? 0));
+    }
+  }, [item.additionalDiscount, isEditingAddDisc]);
+
+  useEffect(() => {
+    if (!isExpanded) {
+      setIsEditingPrice(false);
+      setCategoryDropdownOpen(false);
+      setAbsDropdownOpen(false);
+      setIsEditingAddDisc(false);
+    }
+  }, [isExpanded]);
+
+  const effectiveMode = item.paymentMode ?? state.paymentMode;
+
+  const activePolicies = useMemo(() => getActivePolicies(), [getActivePolicies]);
+  const eligiblePolicies = useMemo(
+    () =>
+      effectiveMode === "Cash"
+        ? activePolicies.filter((p) => isProductCoveredByPolicy(item.product.code, p))
+        : [],
+    [activePolicies, item.product.code, effectiveMode]
+  );
 
   const { discountRate, netValue } = calculateItemTotal(
     item, state, data.categoryDiscounts, data.absPolicies, getEffectiveABSDiscount
@@ -331,13 +402,14 @@ function OrderItemCard({
   const whtAmount = (netValue * state.whtRate) / 100;
   const finalValue = netValue + whtAmount;
 
-  const policyName = item.absPolicyId
-    ? data.absPolicies.find((p) => p.id === item.absPolicyId)?.name
+  const selectedPolicy = item.absPolicyId
+    ? eligiblePolicies.find((p) => p.id === item.absPolicyId) ?? null
     : null;
+  const policyName = selectedPolicy?.name ?? null;
   const orderTypeLabel =
-    state.paymentMode === "Cash" && policyName
+    effectiveMode === "Cash" && policyName
       ? `ABS - ${policyName}`
-      : state.paymentMode.toUpperCase();
+      : effectiveMode.toUpperCase();
   const isUnavailable = !data.products.some(
     (p) => p.code === item.product.code && !p.archived
   );
@@ -358,101 +430,666 @@ function OrderItemCard({
     }
   };
 
+  const handleStartPriceEdit = () => {
+    Haptics.selectionAsync();
+    priceConfirmingRef.current = false;
+    setPriceText(String(item.product.pricePerPack));
+    setIsEditingPrice(true);
+    setTimeout(() => priceInputRef.current?.focus(), 20);
+  };
+
+  const handlePriceTextChange = (text: string) => {
+    const cleaned = text.replace(/[^0-9.]/g, "");
+    const parts = cleaned.split(".");
+    const normalized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : cleaned;
+    setPriceText(normalized);
+  };
+
+  const handleCancelPriceEdit = () => {
+    priceConfirmingRef.current = true;
+    setPriceText(String(item.product.pricePerPack));
+    setIsEditingPrice(false);
+  };
+
+  const handleConfirmPriceEdit = () => {
+    if (priceConfirmingRef.current) return;
+    priceConfirmingRef.current = true;
+    const parsed = parseFloat(priceText);
+    setIsEditingPrice(false);
+    if (!isNaN(parsed) && parsed > 0 && Math.abs(parsed - item.product.pricePerPack) > 0.0001) {
+      setPriceText(String(item.product.pricePerPack));
+      onRequestPriceUpdate(parsed);
+    } else {
+      setPriceText(String(item.product.pricePerPack));
+    }
+  };
+
+  const handleAddDiscTextChange = (text: string) => {
+    const cleaned = text.replace(/[^0-9.]/g, "");
+    const parts = cleaned.split(".");
+    const normalized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : cleaned;
+    if (normalized === "" || normalized === ".") {
+      setAddDiscText(normalized);
+      onAdditionalDiscountChange(0);
+      return;
+    }
+    const parsed = parseFloat(normalized);
+    if (isNaN(parsed)) {
+      setAddDiscText("");
+      onAdditionalDiscountChange(0);
+      return;
+    }
+    const clamped = Math.min(100, Math.max(0, parsed));
+    setAddDiscText(parsed > 100 ? "100" : normalized);
+    onAdditionalDiscountChange(clamped);
+  };
+
+  const handleAddDiscBlur = () => {
+    setIsEditingAddDisc(false);
+    const parsed = parseFloat(addDiscText);
+    const valid = !isNaN(parsed) && parsed >= 0 ? Math.min(100, parsed) : 0;
+    onAdditionalDiscountChange(valid);
+    setAddDiscText(String(valid));
+  };
+
+  const absDropdownLabel = selectedPolicy
+    ? `${selectedPolicy.name} (+${selectedPolicy.extraDiscountPercent}%)`
+    : eligiblePolicies.length === 1
+      ? `Select ABS - ${eligiblePolicies[0].name}`
+      : `Select ABS (${eligiblePolicies.length})`;
+
   return (
     <View
       style={[
         styles.orderCard,
         {
           backgroundColor: colors.card,
-          borderColor: isUnavailable ? colors.destructive : colors.border,
+          borderColor: isUnavailable
+            ? colors.destructive
+            : isExpanded
+              ? colors.primary
+              : colors.border,
         },
       ]}
     >
-      {/* Left: Delete button (28x28, vertically centered) */}
-      <TouchableOpacity
-        onPress={onDelete}
-        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-        style={[styles.orderCardDeleteBtn, { backgroundColor: `${colors.destructive}15` }]}
-        activeOpacity={0.75}
-      >
-        <Feather name="trash-2" size={14} color={colors.destructive} />
-      </TouchableOpacity>
+      {/* Top Compact Section */}
+      <View style={styles.orderCardTopRow}>
+        {/* Left: Delete button (28x28, vertically centered) */}
+        <TouchableOpacity
+          onPress={onDelete}
+          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+          style={[styles.orderCardDeleteBtn, { backgroundColor: `${colors.destructive}15` }]}
+          activeOpacity={0.75}
+        >
+          <Feather name="trash-2" size={14} color={colors.destructive} />
+        </TouchableOpacity>
 
-      {/* Right Content: 2 compact rows */}
-      <View style={styles.orderCardBody}>
-        {/* Row 1: Name + Amount on same baseline */}
-        <View style={styles.orderCardRow1}>
+        {/* Right Content: 2 compact rows */}
+        <View style={styles.orderCardBody}>
+          {/* Row 1: Name + Amount on same baseline (tap to expand/collapse) */}
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.selectionAsync();
+              onToggleExpand();
+            }}
+            style={styles.orderCardRow1}
+            activeOpacity={0.75}
+          >
+            <Text
+              style={[
+                styles.orderCardName,
+                { color: isUnavailable ? colors.destructive : colors.foreground },
+              ]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {item.product.name}
+            </Text>
+            <Text
+              style={[
+                styles.orderCardAmount,
+                { color: isDark ? "#FFFFFF" : "#111111" },
+              ]}
+              numberOfLines={1}
+            >
+              {fmtRs(finalValue)}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Row 2: 2 Pills (tappable to expand/collapse) + Horizontal Stepper */}
+          <View style={styles.orderCardRow2}>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                onToggleExpand();
+              }}
+              style={styles.orderCardPills}
+              activeOpacity={0.75}
+            >
+              <View style={[styles.discountPill, { backgroundColor: colors.success }]}>
+                <Text style={styles.pillTextWhite} numberOfLines={1}>
+                  {discountRate}%
+                </Text>
+              </View>
+              <View style={styles.typePill}>
+                <Text style={styles.pillTextWhite} numberOfLines={1}>
+                  {orderTypeLabel}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <View style={styles.hStepper}>
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  onQuantityChange(Math.max(1, item.quantity - 1));
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 2 }}
+                style={styles.hStepBtn}
+                activeOpacity={0.8}
+              >
+                <Feather name="minus" size={14} color="#FFFFFF" />
+              </TouchableOpacity>
+              <TextInput
+                value={qtyText}
+                onChangeText={handleQtyTextChange}
+                onBlur={handleQtyBlur}
+                keyboardType="numeric"
+                selectTextOnFocus
+                style={[
+                  styles.hStepInput,
+                  { borderColor: isDark ? "#4A4A52" : colors.border },
+                ]}
+              />
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  onQuantityChange(item.quantity + 1);
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 2, right: 4 }}
+                style={styles.hStepBtn}
+                activeOpacity={0.8}
+              >
+                <Feather name="plus" size={14} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* Expanded Big Card Section */}
+      {isExpanded && (
+        <View style={[styles.expandedSection, { borderTopColor: colors.border }]}>
+          {/* Price (Editable) */}
+          <View style={styles.expandedRow}>
+            <Text style={[styles.expandedLabel, { color: colors.mutedForeground }]}>Price:</Text>
+            {isEditingPrice ? (
+              <View style={styles.expandedPriceEditBox}>
+                <TextInput
+                  ref={priceInputRef}
+                  value={priceText}
+                  onChangeText={handlePriceTextChange}
+                  onBlur={handleConfirmPriceEdit}
+                  onSubmitEditing={handleConfirmPriceEdit}
+                  returnKeyType="done"
+                  keyboardType="decimal-pad"
+                  selectTextOnFocus
+                  style={[
+                    styles.expandedPriceInput,
+                    {
+                      color: colors.foreground,
+                      borderColor: colors.primary,
+                      backgroundColor: colors.background,
+                    },
+                  ]}
+                />
+                <TouchableOpacity
+                  onPress={handleConfirmPriceEdit}
+                  style={[styles.expandedEditBtn, { backgroundColor: colors.primary }]}
+                  activeOpacity={0.8}
+                >
+                  <Feather name="check" size={11} color="#FFFFFF" />
+                  <Text style={[styles.expandedEditBtnText, { color: "#FFFFFF" }]}>Done</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleCancelPriceEdit}
+                  style={[styles.expandedEditBtn, { backgroundColor: colors.secondary }]}
+                  activeOpacity={0.8}
+                >
+                  <Feather name="x" size={12} color={colors.mutedForeground} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.expandedPriceDisplay}>
+                <Text style={[styles.expandedPriceVal, { color: colors.foreground }]}>
+                  {fmtRs(item.product.pricePerPack)}
+                </Text>
+                <TouchableOpacity
+                  onPress={handleStartPriceEdit}
+                  style={[styles.expandedEditBtn, { backgroundColor: colors.secondary }]}
+                  activeOpacity={0.8}
+                >
+                  <Feather name="edit-2" size={11} color={colors.primary} />
+                  <Text style={[styles.expandedEditBtnText, { color: colors.primary }]}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          {/* Category Dropdown */}
+          <View style={styles.expandedAbsContainer}>
+            <View style={styles.expandedRow}>
+              <Text style={[styles.expandedLabel, { color: colors.mutedForeground }]}>Category:</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setAbsDropdownOpen(false);
+                  setCategoryDropdownOpen((open) => !open);
+                }}
+                style={[
+                  styles.expandedDropdownBtn,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: categoryDropdownOpen ? colors.primary : colors.border,
+                  },
+                ]}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[styles.expandedDropdownText, { color: colors.foreground }]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {item.product.category}
+                </Text>
+                <Feather
+                  name={categoryDropdownOpen ? "chevron-up" : "chevron-down"}
+                  size={14}
+                  color={colors.mutedForeground}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {categoryDropdownOpen && (
+              <View
+                style={[
+                  styles.expandedDropdownList,
+                  { backgroundColor: colors.background, borderColor: colors.border },
+                ]}
+              >
+                {CATEGORIES.map((cat, idx) => {
+                  const active = item.product.category === cat;
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        setCategoryDropdownOpen(false);
+                        if (cat !== item.product.category) {
+                          onRequestCategoryUpdate(cat);
+                        }
+                      }}
+                      style={[
+                        styles.expandedDropdownOption,
+                        { borderBottomColor: colors.border },
+                        idx === CATEGORIES.length - 1 && { borderBottomWidth: 0 },
+                        active && { backgroundColor: `${colors.primary}15` },
+                      ]}
+                      activeOpacity={0.75}
+                    >
+                      <Text
+                        style={[
+                          styles.expandedDropdownOptionText,
+                          { color: active ? colors.primary : colors.foreground },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {cat}
+                      </Text>
+                      {active && <Feather name="check" size={14} color={colors.primary} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+
+          {/* Additional Discount (%) */}
+          <View style={styles.expandedRow}>
+            <Text style={[styles.expandedLabel, { color: colors.mutedForeground, flex: 1 }]}>
+              Additional Discount (%)
+            </Text>
+            <TextInput
+              value={addDiscText}
+              onFocus={() => setIsEditingAddDisc(true)}
+              onChangeText={handleAddDiscTextChange}
+              onBlur={handleAddDiscBlur}
+              keyboardType="decimal-pad"
+              selectTextOnFocus
+              placeholder="0"
+              placeholderTextColor={colors.mutedForeground}
+              style={[
+                styles.expandedAddDiscInput,
+                {
+                  color: colors.foreground,
+                  backgroundColor: colors.background,
+                  borderColor: isEditingAddDisc ? colors.primary : colors.border,
+                },
+              ]}
+            />
+          </View>
+
+          {/* ABS Policy Dropdown (Cash mode + eligible ABS available only) */}
+          {effectiveMode === "Cash" && eligiblePolicies.length > 0 && (
+            <View style={styles.expandedAbsContainer}>
+              <View style={styles.expandedRow}>
+                <Text style={[styles.expandedLabel, { color: colors.mutedForeground }]}>ABS Policy:</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setCategoryDropdownOpen(false);
+                    setAbsDropdownOpen((open) => !open);
+                  }}
+                  style={[
+                    styles.expandedDropdownBtn,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor: absDropdownOpen ? colors.primary : colors.border,
+                    },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.expandedDropdownText,
+                      { color: selectedPolicy ? colors.foreground : colors.mutedForeground },
+                    ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {absDropdownLabel}
+                  </Text>
+                  <Feather
+                    name={absDropdownOpen ? "chevron-up" : "chevron-down"}
+                    size={14}
+                    color={colors.mutedForeground}
+                  />
+                </TouchableOpacity>
+              </View>
+
+              {absDropdownOpen && (
+                <View
+                  style={[
+                    styles.expandedDropdownList,
+                    { backgroundColor: colors.background, borderColor: colors.border },
+                  ]}
+                >
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      onPolicyChange(null);
+                      setAbsDropdownOpen(false);
+                    }}
+                    style={[
+                      styles.expandedDropdownOption,
+                      { borderBottomColor: colors.border },
+                      !item.absPolicyId && { backgroundColor: `${colors.primary}15` },
+                    ]}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={[
+                        styles.expandedDropdownOptionText,
+                        { color: !item.absPolicyId ? colors.primary : colors.foreground },
+                      ]}
+                    >
+                      None (Regular Cash)
+                    </Text>
+                    {!item.absPolicyId && <Feather name="check" size={14} color={colors.primary} />}
+                  </TouchableOpacity>
+                  {eligiblePolicies.map((pol, idx) => {
+                    const active = item.absPolicyId === pol.id;
+                    return (
+                      <TouchableOpacity
+                        key={pol.id}
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          onPolicyChange(pol.id);
+                          setAbsDropdownOpen(false);
+                        }}
+                        style={[
+                          styles.expandedDropdownOption,
+                          { borderBottomColor: colors.border },
+                          idx === eligiblePolicies.length - 1 && { borderBottomWidth: 0 },
+                          active && { backgroundColor: `${colors.primary}15` },
+                        ]}
+                        activeOpacity={0.75}
+                      >
+                        <Text
+                          style={[
+                            styles.expandedDropdownOptionText,
+                            { color: active ? colors.primary : colors.foreground },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {pol.name} (+{pol.extraDiscountPercent}%)
+                        </Text>
+                        {active && <Feather name="check" size={14} color={colors.primary} />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* Type: [Cash] [BG] [Credit] */}
+          <View style={styles.expandedRow}>
+            <Text style={[styles.expandedLabel, { color: colors.mutedForeground }]}>Type:</Text>
+            <View style={styles.expandedTypeGroup}>
+              {PAYMENT_MODES.map((mode) => {
+                const isSelected = effectiveMode === mode;
+                return (
+                  <TouchableOpacity
+                    key={mode}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setAbsDropdownOpen(false);
+                      onPaymentModeChange(mode);
+                    }}
+                    style={[
+                      styles.expandedTypeChip,
+                      {
+                        backgroundColor: isSelected ? "#7A2B83" : colors.secondary,
+                        borderColor: isSelected ? "#7A2B83" : colors.border,
+                      },
+                    ]}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.expandedTypeChipText,
+                        { color: isSelected ? "#FFFFFF" : colors.foreground },
+                      ]}
+                    >
+                      {mode}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Collapse */}
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.selectionAsync();
+              onToggleExpand();
+            }}
+            style={[styles.expandedCollapseBtn, { backgroundColor: `${colors.primary}12` }]}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.expandedCollapseText, { color: colors.primary }]}>Collapse</Text>
+            <Feather name="chevron-up" size={14} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// ── Search Result Card (compact 2-row layout) ─────────────────────────────────
+interface SearchResultCardProps {
+  product: Product;
+  quantity: number;
+  absPolicyId: string | null;
+  absOptOut?: boolean;
+  paymentMode?: PaymentMode;
+  additionalDiscount?: number;
+  onSelect: () => void;
+  onIncrement: () => void;
+  onDecrement: () => void;
+  onSetQuantity: (qty: number) => void;
+}
+
+function SearchResultCard({
+  product,
+  quantity,
+  absPolicyId,
+  absOptOut,
+  paymentMode,
+  additionalDiscount,
+  onSelect,
+  onIncrement,
+  onDecrement,
+  onSetQuantity,
+}: SearchResultCardProps) {
+  const { colors, isDark } = useTheme();
+  const { state } = useOrder();
+  const { data, getActivePolicies, getEffectiveABSDiscount } = useAppData();
+  const [qtyText, setQtyText] = useState(String(quantity));
+
+  useEffect(() => {
+    setQtyText(String(quantity));
+  }, [quantity]);
+
+  const effectiveMode = paymentMode ?? state.paymentMode;
+
+  const discountRate = getItemDiscountRate(
+    { product, quantity: quantity || 1, absPolicyId, absOptOut, paymentMode, additionalDiscount },
+    state,
+    data.categoryDiscounts,
+    data.absPolicies,
+    getEffectiveABSDiscount
+  );
+
+  const activePolicies = useMemo(() => getActivePolicies(), [getActivePolicies]);
+  const policyName =
+    effectiveMode === "Cash" && absPolicyId
+      ? activePolicies.find((p) => p.id === absPolicyId)?.name ?? null
+      : null;
+  const orderTypeLabel =
+    effectiveMode === "Cash" && policyName
+      ? `ABS - ${policyName}`
+      : effectiveMode.toUpperCase();
+
+  const handleQtyTextChange = (text: string) => {
+    const cleaned = text.replace(/[^0-9]/g, "");
+    if (cleaned === "") {
+      setQtyText("");
+      return;
+    }
+    const num = parseInt(cleaned, 10);
+    if (isNaN(num)) {
+      setQtyText("");
+      return;
+    }
+    setQtyText(String(num));
+    onSetQuantity(num);
+  };
+
+  const handleQtyBlur = () => {
+    const num = parseInt(qtyText, 10);
+    if (qtyText === "" || isNaN(num)) {
+      setQtyText(String(quantity));
+    }
+  };
+
+  return (
+    <View
+      style={[
+        styles.searchCard,
+        {
+          backgroundColor: colors.card,
+          borderColor: quantity > 0 ? colors.primary : colors.border,
+        },
+      ]}
+    >
+      {/* Row 1: Product Name (Left) + Price per pack (Right) */}
+      <View style={styles.orderCardRow1}>
+        <TouchableOpacity onPress={onSelect} style={{ flex: 1 }} activeOpacity={0.7}>
           <Text
-            style={[
-              styles.orderCardName,
-              { color: isUnavailable ? colors.destructive : colors.foreground },
-            ]}
+            style={[styles.orderCardName, { color: colors.foreground }]}
             numberOfLines={1}
             ellipsizeMode="tail"
           >
-            {item.product.name}
+            {product.name}
           </Text>
-          <Text
-            style={[
-              styles.orderCardAmount,
-              { color: isDark ? "#FFFFFF" : "#111111" },
-            ]}
-            numberOfLines={1}
-          >
-            {fmtRs(finalValue)}
-          </Text>
+        </TouchableOpacity>
+        <Text
+          style={[
+            styles.searchCardPrice,
+            { color: isDark ? "#FFFFFF" : "#111111" },
+          ]}
+          numberOfLines={1}
+        >
+          {`${fmtRs(product.pricePerPack)} / pack`}
+        </Text>
+      </View>
+
+      {/* Row 2: Small Pills (Left) + Horizontal Stepper (Right) */}
+      <View style={styles.orderCardRow2}>
+        <View style={styles.orderCardPills}>
+          <View style={[styles.discountPill, { backgroundColor: colors.success }]}>
+            <Text style={styles.pillTextWhite} numberOfLines={1}>
+              {discountRate}%
+            </Text>
+          </View>
+          <View style={styles.typePill}>
+            <Text style={styles.pillTextWhite} numberOfLines={1}>
+              {orderTypeLabel}
+            </Text>
+          </View>
         </View>
 
-        {/* Row 2: 2 Pills (Discount + Order Type) + Horizontal Stepper */}
-        <View style={styles.orderCardRow2}>
-          <View style={styles.orderCardPills}>
-            <View style={[styles.discountPill, { backgroundColor: colors.success }]}>
-              <Text style={styles.pillTextWhite} numberOfLines={1}>
-                {discountRate}%
-              </Text>
-            </View>
-            <View style={styles.typePill}>
-              <Text style={styles.pillTextWhite}>
-                {orderTypeLabel}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.hStepper}>
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync();
-                onQuantityChange(Math.max(1, item.quantity - 1));
-              }}
-              hitSlop={{ top: 6, bottom: 6, left: 4, right: 2 }}
-              style={styles.hStepBtn}
-              activeOpacity={0.8}
-            >
-              <Feather name="minus" size={14} color="#FFFFFF" />
-            </TouchableOpacity>
-            <TextInput
-              value={qtyText}
-              onChangeText={handleQtyTextChange}
-              onBlur={handleQtyBlur}
-              keyboardType="numeric"
-              selectTextOnFocus
-              style={[
-                styles.hStepInput,
-                { borderColor: isDark ? "#4A4A52" : colors.border },
-              ]}
-            />
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync();
-                onQuantityChange(item.quantity + 1);
-              }}
-              hitSlop={{ top: 6, bottom: 6, left: 2, right: 4 }}
-              style={styles.hStepBtn}
-              activeOpacity={0.8}
-            >
-              <Feather name="plus" size={14} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
+        <View style={styles.hStepper}>
+          <TouchableOpacity
+            onPress={onDecrement}
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 2 }}
+            style={styles.hStepBtn}
+            activeOpacity={0.8}
+          >
+            <Feather name="minus" size={14} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TextInput
+            value={qtyText}
+            onChangeText={handleQtyTextChange}
+            onBlur={handleQtyBlur}
+            keyboardType="numeric"
+            selectTextOnFocus
+            style={[
+              styles.hStepInput,
+              { borderColor: isDark ? "#4A4A52" : colors.border },
+            ]}
+          />
+          <TouchableOpacity
+            onPress={onIncrement}
+            hitSlop={{ top: 6, bottom: 6, left: 2, right: 4 }}
+            style={styles.hStepBtn}
+            activeOpacity={0.8}
+          >
+            <Feather name="plus" size={14} color="#FFFFFF" />
+          </TouchableOpacity>
         </View>
       </View>
     </View>
@@ -460,6 +1097,10 @@ function OrderItemCard({
 }
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
+type PendingMasterUpdate =
+  | { kind: "price"; code: string; value: number }
+  | { kind: "category"; code: string; value: Category };
+
 export default function NewOrderScreen() {
   const { colors } = useTheme();
   const {
@@ -467,19 +1108,25 @@ export default function NewOrderScreen() {
     addItem,
     removeItem,
     setQuantity,
+    setItemPolicy,
+    setItemPrice,
+    setItemCategory,
+    setItemPaymentMode,
+    setItemAdditionalDiscount,
     setQuantityAndPolicy,
     setPaymentMode,
     setWhtRate,
     markCartSavedAsDraft,
     clearOrder,
   } = useOrder();
-  const { data, saveDraft, getEffectiveABSDiscount } = useAppData();
-  const insets = useSafeAreaInsets();
+  const { data, saveDraft, updateProduct, getEffectiveABSDiscount } = useAppData();
   const tabBarHeight = useBottomTabBarHeight();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [search, setSearch] = useState("");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [expandedCode, setExpandedCode] = useState<string | null>(null);
+  const [pendingMasterUpdate, setPendingMasterUpdate] = useState<PendingMasterUpdate | null>(null);
   const [whtInput, setWhtInput] = useState(state.whtRate.toString());
   const [draftSavedVisible, setDraftSavedVisible] = useState(false);
   const searchRef = useRef<TextInput>(null);
@@ -517,14 +1164,55 @@ export default function NewOrderScreen() {
     setSearch(product.name);
   };
 
+  const handleSearchIncrement = (product: Product) => {
+    Haptics.selectionAsync();
+    const existing = state.items.find((i) => i.product.code === product.code);
+    if (existing) {
+      setQuantity(product.code, existing.quantity + 1);
+    } else {
+      const effectiveAbs =
+        state.paymentMode === "Cash" ? getEffectiveABSDiscount(product.code) : null;
+      addItem(product, effectiveAbs?.policyId ?? null);
+    }
+  };
+
+  const handleSearchDecrement = (product: Product) => {
+    const existing = state.items.find((i) => i.product.code === product.code);
+    if (!existing) return;
+    Haptics.selectionAsync();
+    if (existing.quantity <= 1) {
+      removeItem(product.code);
+    } else {
+      setQuantity(product.code, existing.quantity - 1);
+    }
+  };
+
+  const handleSearchSetQty = (product: Product, qty: number) => {
+    const existing = state.items.find((i) => i.product.code === product.code);
+    if (qty <= 0) {
+      if (existing) removeItem(product.code);
+      return;
+    }
+    if (existing) {
+      setQuantity(product.code, qty);
+    } else {
+      const effectiveAbs =
+        state.paymentMode === "Cash" ? getEffectiveABSDiscount(product.code) : null;
+      addItem(product, effectiveAbs?.policyId ?? null);
+      if (qty > 1) {
+        setQuantity(product.code, qty);
+      }
+    }
+  };
+
   const handleAddItem = (qty: number, policyId: string | null) => {
     if (!selectedProduct) return;
     const existing = state.items.find((i) => i.product.code === selectedProduct.code);
     if (existing) {
       setQuantityAndPolicy(selectedProduct.code, qty, policyId);
     } else {
-      addItem(selectedProduct);
-      setTimeout(() => setQuantityAndPolicy(selectedProduct.code, qty, policyId), 0);
+      addItem(selectedProduct, policyId);
+      setQuantityAndPolicy(selectedProduct.code, qty, policyId);
     }
     setSelectedProduct(null);
     setSearch("");
@@ -537,6 +1225,7 @@ export default function NewOrderScreen() {
       "Remove this item from the order?",
       () => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        setExpandedCode((prev) => (prev === code ? null : prev));
         removeItem(code);
       },
       "Remove"
@@ -550,6 +1239,7 @@ export default function NewOrderScreen() {
       "Clear this order?",
       () => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        setExpandedCode(null);
         clearOrder();
       },
       "Clear"
@@ -576,11 +1266,44 @@ export default function NewOrderScreen() {
     }
   };
 
+  const handleConfirmMasterUpdatePermanent = () => {
+    if (!pendingMasterUpdate) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const masterProduct = data.products.find((p) => p.code === pendingMasterUpdate.code);
+    if (pendingMasterUpdate.kind === "price") {
+      if (masterProduct) {
+        updateProduct({ ...masterProduct, pricePerPack: pendingMasterUpdate.value });
+      }
+      setItemPrice(pendingMasterUpdate.code, pendingMasterUpdate.value);
+    } else {
+      if (masterProduct) {
+        updateProduct({ ...masterProduct, category: pendingMasterUpdate.value });
+      }
+      setItemCategory(pendingMasterUpdate.code, pendingMasterUpdate.value);
+    }
+    setPendingMasterUpdate(null);
+  };
+
+  const handleConfirmMasterUpdateOrderOnly = () => {
+    if (!pendingMasterUpdate) return;
+    Haptics.selectionAsync();
+    if (pendingMasterUpdate.kind === "price") {
+      setItemPrice(pendingMasterUpdate.code, pendingMasterUpdate.value);
+    } else {
+      setItemCategory(pendingMasterUpdate.code, pendingMasterUpdate.value);
+    }
+    setPendingMasterUpdate(null);
+  };
+
+  const handleCancelMasterUpdate = () => {
+    setPendingMasterUpdate(null);
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
 
       {/* ── Header ── */}
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 10 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
 
         {/* Row 1: Title + Final Amount + Clear */}
         <View style={styles.headerTop}>
@@ -601,16 +1324,29 @@ export default function NewOrderScreen() {
         {/* Row 2: Payment modes + WHT */}
         <View style={styles.paymentWhtRow}>
           <View style={styles.paymentModes}>
-            {PAYMENT_MODES.map((mode) => {
-              const isActive = state.paymentMode === mode;
+            {PAYMENT_MODES.map((paymentOption) => {
+              const isActive = state.paymentMode === paymentOption;
               return (
                 <TouchableOpacity
-                  key={mode}
-                  onPress={() => { Haptics.selectionAsync(); setPaymentMode(mode); }}
+                  key={paymentOption}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setPaymentMode(paymentOption);
+                    if (paymentOption === "Cash") {
+                      for (const item of state.items) {
+                        const effectiveAbs = getEffectiveABSDiscount(item.product.code);
+                        if (effectiveAbs) {
+                          setItemPolicy(item.product.code, effectiveAbs.policyId);
+                        }
+                      }
+                    }
+                  }}
                   style={[styles.modePill, { backgroundColor: isActive ? "#FFFFFF" : "#FFFFFF22" }]}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.modePillText, { color: isActive ? colors.primary : "#FFFFFF" }]}>{mode}</Text>
+                  <Text style={[styles.modePillText, { color: isActive ? colors.primary : "#FFFFFF" }]}>
+                    {paymentOption}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
@@ -662,53 +1398,53 @@ export default function NewOrderScreen() {
         )}
         {/* ── Search Results ── */}
         {showSearchResults && (
-          <View style={[styles.searchResultsBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {searchResults.length === 0 ? (
+          searchResults.length === 0 ? (
+            <View style={[styles.searchResultsBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.noResults}>
                 <Feather name="package" size={22} color={colors.mutedForeground} />
                 <Text style={[styles.noResultsText, { color: colors.mutedForeground }]}>No products found</Text>
               </View>
-            ) : (
-              searchResults.map((product, idx) => {
-                const inOrder = state.items.some((i) => i.product.code === product.code);
+            </View>
+          ) : (
+            <View style={styles.searchResultsList}>
+              {searchResults.map((product) => {
+                const orderItem = state.items.find((i) => i.product.code === product.code);
+                const syncedProduct = orderItem
+                  ? {
+                      ...product,
+                      pricePerPack: orderItem.product.pricePerPack,
+                      category: orderItem.product.category,
+                    }
+                  : product;
+                const previewPolicyId =
+                  !orderItem && state.paymentMode === "Cash"
+                    ? getEffectiveABSDiscount(product.code)?.policyId ?? null
+                    : null;
                 return (
-                  <TouchableOpacity
+                  <SearchResultCard
                     key={product.code}
-                    onPress={() => handleSelectProduct(product)}
-                    style={[
-                      styles.searchResultRow,
-                      { borderBottomColor: colors.border },
-                      idx === searchResults.length - 1 && { borderBottomWidth: 0 },
-                    ]}
-                    activeOpacity={0.7}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.searchResultName, { color: colors.foreground }]} numberOfLines={1}>
-                        {product.name}
-                      </Text>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
-                        <CategoryBadge category={product.category} />
-                        <Text style={[styles.searchResultCode, { color: colors.mutedForeground }]}>#{product.code}</Text>
-                      </View>
-                    </View>
-                    {inOrder && (
-                      <View style={[styles.inOrderBadge, { backgroundColor: `${colors.success}20` }]}>
-                        <Feather name="check" size={12} color={colors.success} />
-                        <Text style={[styles.inOrderText, { color: colors.success }]}>Added</Text>
-                      </View>
-                    )}
-                    <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
-                  </TouchableOpacity>
+                    product={syncedProduct}
+                    quantity={orderItem?.quantity ?? 0}
+                    absPolicyId={orderItem ? orderItem.absPolicyId : previewPolicyId}
+                    absOptOut={orderItem?.absOptOut}
+                    paymentMode={orderItem?.paymentMode}
+                    additionalDiscount={orderItem?.additionalDiscount}
+                    onSelect={() => handleSelectProduct(product)}
+                    onIncrement={() => handleSearchIncrement(product)}
+                    onDecrement={() => handleSearchDecrement(product)}
+                    onSetQuantity={(qty) => handleSearchSetQty(product, qty)}
+                  />
                 );
-              })
-            )}
-          </View>
+              })}
+            </View>
+          )
         )}
 
         {/* ── Add Item Card ── */}
         {selectedProduct && (
           <View style={styles.section}>
             <AddItemCard
+              key={selectedProduct.code}
               product={selectedProduct}
               initialQty={state.items.find((i) => i.product.code === selectedProduct.code)?.quantity ?? 1}
               isEdit={state.items.some((i) => i.product.code === selectedProduct.code)}
@@ -770,7 +1506,40 @@ export default function NewOrderScreen() {
               <OrderItemCard
                 key={item.product.code}
                 item={item}
+                isExpanded={expandedCode === item.product.code}
+                onToggleExpand={() =>
+                  setExpandedCode((prev) =>
+                    prev === item.product.code ? null : item.product.code
+                  )
+                }
                 onQuantityChange={(qty) => setQuantity(item.product.code, qty)}
+                onRequestPriceUpdate={(newPrice) =>
+                  setPendingMasterUpdate({
+                    kind: "price",
+                    code: item.product.code,
+                    value: newPrice,
+                  })
+                }
+                onRequestCategoryUpdate={(newCategory) =>
+                  setPendingMasterUpdate({
+                    kind: "category",
+                    code: item.product.code,
+                    value: newCategory,
+                  })
+                }
+                onPolicyChange={(policyId) => setItemPolicy(item.product.code, policyId)}
+                onPaymentModeChange={(nextPaymentMode) => {
+                  setItemPaymentMode(item.product.code, nextPaymentMode);
+                  if (nextPaymentMode === "Cash" && !item.absOptOut) {
+                    const effectiveAbs = getEffectiveABSDiscount(item.product.code);
+                    if (effectiveAbs) {
+                      setItemPolicy(item.product.code, effectiveAbs.policyId);
+                    }
+                  }
+                }}
+                onAdditionalDiscountChange={(discount) =>
+                  setItemAdditionalDiscount(item.product.code, discount)
+                }
                 onDelete={() => handleDeleteItem(item.product.code)}
               />
             ))}
@@ -868,6 +1637,69 @@ export default function NewOrderScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* ── Permanent vs Transient Update Confirmation Modal ── */}
+      <Modal
+        visible={pendingMasterUpdate !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={handleCancelMasterUpdate}
+      >
+        <View style={styles.confirmModalBackdrop}>
+          <View
+            style={[
+              styles.confirmModalCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.confirmModalTitle, { color: colors.foreground }]}>
+              {pendingMasterUpdate?.kind === "price"
+                ? "Confirm Price Update"
+                : "Confirm Category Update"}
+            </Text>
+            <Text style={[styles.confirmModalMsg, { color: colors.mutedForeground }]}>
+              {pendingMasterUpdate?.kind === "price"
+                ? `Apply the revised price of Rs ${pendingMasterUpdate.value.toLocaleString("en-PK")} as a permanent update to the product master, or for this order only?`
+                : pendingMasterUpdate
+                  ? `Apply the revised category ${pendingMasterUpdate.value} as a permanent update to the product master, or for this order only?`
+                  : ""}
+            </Text>
+            <View style={styles.confirmModalActions}>
+              <TouchableOpacity
+                onPress={handleConfirmMasterUpdatePermanent}
+                style={[styles.confirmModalBtnPrimary, { backgroundColor: "#7A2B83" }]}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.confirmModalBtnPrimaryText}>Update Product Master</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleConfirmMasterUpdateOrderOnly}
+                style={[
+                  styles.confirmModalBtnSecondary,
+                  { backgroundColor: colors.secondary, borderColor: "#7A2B83" },
+                ]}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.confirmModalBtnSecondaryText, { color: "#7A2B83" }]}>
+                  This Order Only
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleCancelMasterUpdate}
+                style={[
+                  styles.confirmModalBtnCancel,
+                  { borderColor: colors.border },
+                ]}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.confirmModalBtnCancelText, { color: colors.mutedForeground }]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -992,14 +1824,19 @@ const styles = StyleSheet.create({
 
   // Search results
   searchResultsBox: { borderRadius: 14, borderWidth: 1, overflow: "hidden" },
-  searchResultRow: {
-    flexDirection: "row", alignItems: "center", gap: 10,
-    paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1,
+  searchResultsList: { gap: 8 },
+  searchCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 10,
+    gap: 6,
   },
-  searchResultName: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  searchResultCode: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  inOrderBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100 },
-  inOrderText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  searchCardPrice: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+    flexShrink: 0,
+    textAlign: "right",
+  },
   noResults: { alignItems: "center", justifyContent: "center", paddingVertical: 24, gap: 8 },
   noResultsText: { fontSize: 14, fontFamily: "Inter_500Medium" },
 
@@ -1039,14 +1876,218 @@ const styles = StyleSheet.create({
   addQuickBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   addQuickBtnText: { color: "#fff", fontSize: 13, fontFamily: "Inter_700Bold" },
 
-  // Order item card (compact 2-row layout)
+  // Order item card (compact 2-row layout + expandable details)
   orderCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     borderRadius: 12,
     borderWidth: 1,
     padding: 10,
+  },
+  orderCardTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  expandedSection: {
+    borderTopWidth: 1,
+    marginTop: 8,
+    paddingTop: 8,
+    gap: 8,
+  },
+  expandedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  expandedLabel: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+    flexShrink: 0,
+  },
+  expandedPriceWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+  },
+  expandedPriceDisplay: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  expandedPriceVal: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  expandedPriceEditBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  expandedPriceInput: {
+    minWidth: 68,
+    height: 28,
+    borderRadius: 7,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 0,
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
+  },
+  expandedEditBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  expandedEditBtnText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
+  expandedAbsContainer: {
+    gap: 6,
+  },
+  expandedDropdownBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  expandedDropdownText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+  },
+  expandedDropdownList: {
+    borderWidth: 1,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  expandedDropdownOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  expandedDropdownOptionText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+  },
+  expandedTypeGroup: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  expandedTypeChip: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 5,
+    borderRadius: 7,
+    borderWidth: 1,
+  },
+  expandedTypeChipText: {
+    fontSize: 12,
+    fontFamily: "Inter_700Bold",
+  },
+  expandedAddDiscInput: {
+    minWidth: 64,
+    height: 30,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 0,
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
+  },
+  confirmModalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  confirmModalCard: {
+    width: "100%",
+    maxWidth: 360,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 18,
+    gap: 12,
+  },
+  confirmModalTitle: {
+    fontSize: 17,
+    fontFamily: "Inter_700Bold",
+  },
+  confirmModalMsg: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
+  },
+  confirmModalActions: {
+    gap: 8,
+    marginTop: 4,
+  },
+  confirmModalBtnPrimary: {
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmModalBtnPrimaryText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  confirmModalBtnSecondary: {
+    borderRadius: 10,
+    borderWidth: 1.5,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmModalBtnSecondaryText: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  confirmModalBtnCancel: {
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmModalBtnCancelText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  expandedCollapseBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  expandedCollapseText: {
+    fontSize: 12,
+    fontFamily: "Inter_700Bold",
   },
   orderCardDeleteBtn: {
     width: 28,

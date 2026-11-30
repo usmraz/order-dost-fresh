@@ -1,16 +1,24 @@
-import { Product } from "@/constants/defaultData";
+import { CalendarPickerModal } from "@/components/CalendarPickerModal";
 import {
   DeliveryCheckItem,
   DeliveryShortageReason,
+  isOrderSuperseded,
   useAppData,
 } from "@/context/AppDataContext";
-import { DEFAULT_WHT_RATE, OrderItem, useOrder } from "@/context/OrderContext";
+import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import {
+  getDeliveryProgress,
+  getDeliveryQueueRowStatus,
+  getNextPendingOrderAfterSave,
+  getPendingDeliveryOrders,
+} from "@/utils/deliveryQueue";
+import { formatStockDate } from "@/utils/stock";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Platform,
@@ -37,6 +45,8 @@ interface RowState {
   receivedText: string;
   reason?: DeliveryShortageReason;
   absPolicyId?: string | null;
+  batchNoText: string;
+  expiryDate: string | null;
 }
 
 function fmt(n: number) {
@@ -63,28 +73,69 @@ function getModeLabel(paymentMode: string, cashType: string, policyName?: string
 }
 
 export default function DeliveryCheckScreen() {
-  const { orderId } = useLocalSearchParams<{ orderId: string }>();
+  const { orderId } = useLocalSearchParams<{ orderId?: string }>();
+  const initialOrderId =
+    typeof orderId === "string" && orderId.length > 0 ? orderId : null;
   const { colors } = useTheme();
   const { data, saveDeliveryCheck } = useAppData();
-  const { loadDraft } = useOrder();
+  const { addDeliveryBatches } = useStock();
   const insets = useSafeAreaInsets();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const headerTopPad = Platform.OS === "web" ? 16 : 10;
+
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(initialOrderId);
+  const [sessionCheckedIds, setSessionCheckedIds] = useState<string[]>([]);
+  const [allCompleted, setAllCompleted] = useState(false);
+
+  const pendingOrders = useMemo(
+    () => getPendingDeliveryOrders(data.orders),
+    [data.orders]
+  );
+
+  const sessionCheckedSet = useMemo(
+    () => new Set(sessionCheckedIds),
+    [sessionCheckedIds]
+  );
+
+  const queueListOrders = useMemo(() => {
+    const checkedRows = data.orders.filter(
+      (o) => sessionCheckedSet.has(o.id) && !isOrderSuperseded(o, data.orders)
+    );
+    return [...pendingOrders, ...checkedRows].sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+  }, [data.orders, pendingOrders, sessionCheckedSet]);
 
   const order = useMemo(
-    () => data.orders.find((o) => o.id === orderId),
-    [data.orders, orderId]
+    () => (activeOrderId ? data.orders.find((o) => o.id === activeOrderId) : undefined),
+    [data.orders, activeOrderId]
+  );
+
+  const isSuperseded = useMemo(
+    () => (order ? isOrderSuperseded(order, data.orders) : false),
+    [order, data.orders]
   );
 
   const [rows, setRows] = useState<RowState[]>([]);
   const [reasonPickerCode, setReasonPickerCode] = useState<string | null>(null);
+  const [expiryPickerCode, setExpiryPickerCode] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string>("");
-  const [shortageSummaryModal, setShortageSummaryModal] = useState<{
-    summary: string;
-    shortageItems: DeliveryCheckItem[];
-  } | null>(null);
+  const [savedToastVisible, setSavedToastVisible] = useState(false);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const formScrollRef = useRef<ScrollView | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!order) return;
+    setValidationError("");
+    setReasonPickerCode(null);
+    setExpiryPickerCode(null);
     setRows(
       order.items.map((item) => {
         const existing = order.deliveryCheck?.items.find(
@@ -98,10 +149,35 @@ export default function DeliveryCheckScreen() {
           receivedText: String(initialQty),
           reason: existing?.reason,
           absPolicyId: item.absPolicyId,
+          batchNoText: "",
+          expiryDate: null,
         };
       })
     );
+    formScrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [order]);
+
+  const handleExitScreen = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(tabs)/welcome");
+    }
+  };
+
+  const handleGoBackToHome = () => {
+    Haptics.selectionAsync();
+    router.replace("/(tabs)/welcome");
+  };
+
+  const handleFormBack = () => {
+    if (!initialOrderId || sessionCheckedIds.length > 0) {
+      setActiveOrderId(null);
+      setAllCompleted(false);
+      return;
+    }
+    handleExitScreen();
+  };
 
   const handleReceivedChange = (productCode: string, text: string) => {
     const cleaned = text.replace(/[^0-9]/g, "");
@@ -155,8 +231,27 @@ export default function DeliveryCheckScreen() {
     setReasonPickerCode(null);
   };
 
+  const handleBatchNoChange = (productCode: string, batchNoText: string) => {
+    setRows((prev) =>
+      prev.map((row) =>
+        row.productCode === productCode ? { ...row, batchNoText } : row
+      )
+    );
+  };
+
+  const handleExpirySelect = (productCode: string, expiryDate: string | null) => {
+    setRows((prev) =>
+      prev.map((row) =>
+        row.productCode === productCode ? { ...row, expiryDate } : row
+      )
+    );
+    setExpiryPickerCode(null);
+  };
+
   const handleSave = () => {
-    if (!order) return;
+    if (!order || isSuperseded) return;
+    const wasPending = !order.deliveryCheck;
+    if (!wasPending && savedToastVisible) return;
 
     for (const row of rows) {
       if (row.receivedText.trim() === "") {
@@ -205,106 +300,80 @@ export default function DeliveryCheckScreen() {
       (i) => i.receivedQty !== i.orderedQty
     );
 
+    const checkedAt = new Date().toISOString();
+
     saveDeliveryCheck(order.id, {
       status: hasChanges ? "With Changes" : "OK",
-      checkedAt: new Date().toISOString(),
+      checkedAt,
       items: checkedItems,
     });
 
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const batchInputs = rows
+      .map((row) => {
+        const receivedQty = parseInt(row.receivedText, 10);
+        if (isNaN(receivedQty) || receivedQty <= 0) return null;
+        return {
+          productCode: row.productCode,
+          productName: row.productName,
+          batchNoInput: row.batchNoText,
+          quantityReceived: receivedQty,
+          expiryDate: row.expiryDate,
+          orderDate: order.date,
+          deliveryDate: checkedAt,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-    const shortageItems = checkedItems.filter((i) => i.shortageQty > 0);
-    if (shortageItems.length > 0) {
-      const summaryParts = shortageItems.map(
-        (i) =>
-          `${i.productName} - ${i.shortageQty} ${i.shortageQty === 1 ? "ctn" : "ctns"} missing`
+    if (batchInputs.length > 0) {
+      addDeliveryBatches(batchInputs);
+    }
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setSavedToastVisible(true);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+
+    if (wasPending) {
+      toastTimerRef.current = setTimeout(() => {
+        setSavedToastVisible(false);
+      }, 1800);
+
+      setSessionCheckedIds((prev) =>
+        prev.includes(order.id) ? prev : [...prev, order.id]
       );
-      setShortageSummaryModal({
-        summary: `Shortage: ${summaryParts.join(", ")}`,
-        shortageItems,
-      });
+
+      const nextPendingOrder = getNextPendingOrderAfterSave(data.orders, order.id);
+      if (nextPendingOrder) {
+        setActiveOrderId(nextPendingOrder.id);
+      } else {
+        setActiveOrderId(null);
+        setAllCompleted(true);
+      }
       return;
     }
 
-    router.back();
+    if (!initialOrderId || sessionCheckedIds.length > 0) {
+      toastTimerRef.current = setTimeout(() => {
+        setSavedToastVisible(false);
+      }, 1800);
+      setActiveOrderId(null);
+      return;
+    }
+
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    navTimerRef.current = setTimeout(() => {
+      handleExitScreen();
+    }, 650);
   };
 
-  const handleCreateShortageOrder = () => {
-    if (!order || !shortageSummaryModal) return;
-
-    const isCashOrAbs = order.paymentMode === "Cash" || order.paymentMode === "ABS";
-    const fallbackPolicyId = isCashOrAbs
-      ? order.absPolicyId ??
-        (order.absPolicyName
-          ? data.absPolicies.find((p) => p.name === order.absPolicyName)?.id ?? null
-          : null)
-      : null;
-
-    const shortageOrderItems: OrderItem[] = shortageSummaryModal.shortageItems.map(
-      (shortItem) => {
-        const archivedItem = order.items.find(
-          (i) => i.productCode === shortItem.productCode
-        );
-        const existingProduct = data.products.find(
-          (p) => p.code === shortItem.productCode
-        );
-        const fallbackProduct: Product = existingProduct ?? {
-          code: shortItem.productCode,
-          name: shortItem.productName,
-          category: "Core",
-          packSize: archivedItem?.packSize ?? "1",
-          pricePerPack:
-            archivedItem?.pricePerPack !== undefined
-              ? archivedItem.pricePerPack
-              : archivedItem && archivedItem.quantity > 0
-                ? Math.round(archivedItem.netValue / archivedItem.quantity)
-                : 0,
-          archived: true,
-        };
-
-        const itemPolicyId = isCashOrAbs
-          ? archivedItem?.absPolicyId !== undefined
-            ? archivedItem.absPolicyId
-            : fallbackPolicyId
-          : null;
-
-        return {
-          product: fallbackProduct,
-          quantity: shortItem.shortageQty,
-          absPolicyId: itemPolicyId,
-        };
-      }
-    );
-
-    loadDraft({
-      items: shortageOrderItems,
-      paymentMode: order.paymentMode === "ABS" ? "Cash" : order.paymentMode,
-      cashType: order.paymentMode === "ABS" ? "ABS" : order.cashType,
-      selectedAbsPolicyId: order.absPolicyId ?? null,
-      whtRate: order.whtRate ?? DEFAULT_WHT_RATE,
-      revisedFrom: null,
-      activeDraftId: null,
-    });
-
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setShortageSummaryModal(null);
-    router.replace("/(tabs)");
-  };
-
-  const handleCloseWithChanges = () => {
-    setShortageSummaryModal(null);
-    router.back();
-  };
-
-  if (!order) {
+  if (activeOrderId && !order) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
           <View style={styles.headerRow}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <TouchableOpacity onPress={handleFormBack} style={styles.backBtn}>
               <Feather name="arrow-left" size={20} color="#fff" />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Delivery Check</Text>
+            <Text style={styles.headerTitle}>Check Deliveries</Text>
           </View>
         </View>
         <View style={styles.empty}>
@@ -315,25 +384,182 @@ export default function DeliveryCheckScreen() {
     );
   }
 
+  if (!order) {
+    const showAllDone = allCompleted || queueListOrders.length === 0;
+
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+          <View style={styles.headerRow}>
+            <TouchableOpacity onPress={handleExitScreen} style={styles.backBtn}>
+              <Feather name="arrow-left" size={20} color="#fff" />
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>Check Deliveries</Text>
+              <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
+                Pending: {pendingOrders.length} {pendingOrders.length === 1 ? "order" : "orders"}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={handleExitScreen} style={styles.doneHeaderBtn}>
+              <Text style={styles.doneHeaderBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {savedToastVisible && (
+          <View style={[styles.savedToastBanner, { backgroundColor: colors.success }]}>
+            <Feather name="check-circle" size={15} color="#fff" />
+            <Text style={styles.savedToastText}>Delivery Saved</Text>
+          </View>
+        )}
+
+        {showAllDone ? (
+          <View style={styles.allDoneWrap}>
+            <View style={[styles.allDoneIconBox, { backgroundColor: `${colors.success}20` }]}>
+              <Feather name="check-circle" size={44} color={colors.success} />
+            </View>
+            <Text style={[styles.allDoneTitle, { color: colors.foreground }]}>
+              All Deliveries Checked
+            </Text>
+            <Text style={[styles.allDoneSub, { color: colors.mutedForeground }]}>
+              {sessionCheckedIds.length > 0
+                ? `${sessionCheckedIds.length} ${sessionCheckedIds.length === 1 ? "order" : "orders"} checked and saved.`
+                : "There are no pending orders for delivery check."}
+            </Text>
+            <TouchableOpacity
+              onPress={handleGoBackToHome}
+              style={[styles.backHomeBtn, { backgroundColor: colors.success }]}
+              activeOpacity={0.85}
+            >
+              <Feather name="home" size={16} color="#fff" />
+              <Text style={styles.backHomeBtnText}>Back to Home</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <ScrollView
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: Platform.OS === "web" ? 40 : insets.bottom + 24 },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            {queueListOrders.map((item) => {
+              const rowStatus = getDeliveryQueueRowStatus(item, sessionCheckedSet);
+              const isChecked = rowStatus === "Checked";
+              const isPartial = rowStatus === "Partial";
+              const statusBg = isChecked
+                ? `${colors.success}18`
+                : isPartial
+                  ? "#F9E21933"
+                  : "#EA580C18";
+              const statusBorder = isChecked
+                ? colors.success
+                : isPartial
+                  ? "#b8860b"
+                  : "#EA580C";
+              const statusColor = isChecked
+                ? colors.success
+                : isPartial
+                  ? "#b8860b"
+                  : "#EA580C";
+
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setAllCompleted(false);
+                    setActiveOrderId(item.id);
+                  }}
+                  style={[
+                    styles.queueCard,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: isChecked ? colors.success : colors.border,
+                    },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.queueCardTopRow}>
+                    <Text style={[styles.queueOrderDate, { color: colors.foreground }]}>
+                      {formatDate(item.date)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.queueStatusBadge,
+                        { backgroundColor: statusBg, borderColor: statusBorder },
+                      ]}
+                    >
+                      <Feather
+                        name={isChecked ? "check-circle" : "clock"}
+                        size={12}
+                        color={statusColor}
+                      />
+                      <Text style={[styles.queueStatusText, { color: statusColor }]}>
+                        {rowStatus}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.queueCardBottomRow}>
+                    <Text style={[styles.queueMetaText, { color: colors.mutedForeground }]}>
+                      {item.items.length} {item.items.length === 1 ? "product" : "products"}
+                    </Text>
+                    <View style={styles.queueRightWrap}>
+                      <Text style={[styles.queueNetTotal, { color: colors.primary }]}>
+                        {fmt(item.netTotal)}
+                      </Text>
+                      <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
+      </View>
+    );
+  }
+
   const modeLabel = getModeLabel(order.paymentMode, order.cashType, order.absPolicyName);
+  const isQueuePendingOrder = !isSuperseded && !order.deliveryCheck;
+  const queueProgress = getDeliveryProgress(pendingOrders.length, sessionCheckedIds.length);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: topPad + 12 }]}>
+      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={handleFormBack} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Delivery Check</Text>
+            <Text style={styles.headerTitle}>
+              {isSuperseded ? "Delivery History" : "Delivery Check"}
+            </Text>
             <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-              {order.items.length} products
+              {isQueuePendingOrder
+                ? `Order ${queueProgress.current} of ${queueProgress.total} · ${order.items.length} products`
+                : `${order.items.length} products`}
             </Text>
           </View>
+          {isQueuePendingOrder && (
+            <View style={styles.progressHeaderPill}>
+              <Text style={styles.progressHeaderPillText}>
+                Order {queueProgress.current} of {queueProgress.total}
+              </Text>
+            </View>
+          )}
         </View>
       </View>
 
+      {savedToastVisible && (
+        <View style={[styles.savedToastBanner, { backgroundColor: colors.success }]}>
+          <Feather name="check-circle" size={15} color="#fff" />
+          <Text style={styles.savedToastText}>Delivery Saved</Text>
+        </View>
+      )}
+
       <ScrollView
+        ref={formScrollRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scrollContent,
@@ -368,20 +594,34 @@ export default function DeliveryCheckScreen() {
           </View>
         </View>
 
-        {/* Top button: All Received - Same as Order */}
-        <TouchableOpacity
-          onPress={handleAllSameAsOrder}
-          style={[
-            styles.allSameBtn,
-            { backgroundColor: `${colors.success}18`, borderColor: colors.success },
-          ]}
-          activeOpacity={0.8}
-        >
-          <Feather name="check-circle" size={16} color={colors.success} />
-          <Text style={[styles.allSameBtnText, { color: colors.success }]}>
-            All Received - Same as Order
-          </Text>
-        </TouchableOpacity>
+        {isSuperseded ? (
+          <View
+            style={[
+              styles.supersededBanner,
+              { backgroundColor: "#6B647018", borderColor: "#6B6470" },
+            ]}
+          >
+            <Feather name="info" size={16} color="#6B6470" />
+            <Text style={[styles.supersededBannerText, { color: colors.foreground }]}>
+              Revised / Superseded Order (History Only) — Delivery check and stock batches must be recorded on the latest active order.
+            </Text>
+          </View>
+        ) : (
+          /* Top button: All Received - Same as Order */
+          <TouchableOpacity
+            onPress={handleAllSameAsOrder}
+            style={[
+              styles.allSameBtn,
+              { backgroundColor: `${colors.success}18`, borderColor: colors.success },
+            ]}
+            activeOpacity={0.8}
+          >
+            <Feather name="check-circle" size={16} color={colors.success} />
+            <Text style={[styles.allSameBtnText, { color: colors.success }]}>
+              All Received - Same as Order
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {validationError !== "" && (
           <View
@@ -450,6 +690,7 @@ export default function DeliveryCheckScreen() {
                     onChangeText={(text) => handleReceivedChange(row.productCode, text)}
                     keyboardType="numeric"
                     selectTextOnFocus
+                    editable={!isSuperseded}
                     style={[
                       styles.qtyInput,
                       {
@@ -463,11 +704,13 @@ export default function DeliveryCheckScreen() {
 
                 <TouchableOpacity
                   onPress={() => handleTickToggle(row.productCode)}
+                  disabled={isSuperseded}
                   style={[
                     styles.tickBox,
                     {
                       backgroundColor: isMatched ? colors.success : "transparent",
                       borderColor: isMatched ? colors.success : colors.border,
+                      opacity: isSuperseded ? 0.6 : 1,
                     },
                   ]}
                   activeOpacity={0.75}
@@ -483,6 +726,7 @@ export default function DeliveryCheckScreen() {
                   </Text>
                   <TouchableOpacity
                     onPress={() => setReasonPickerCode(row.productCode)}
+                    disabled={isSuperseded}
                     style={[
                       styles.reasonDropdown,
                       {
@@ -523,18 +767,112 @@ export default function DeliveryCheckScreen() {
                   </View>
                 </View>
               )}
+
+              {!isSuperseded && hasValidQty && parsedReceived > 0 && (
+                <View style={[styles.batchRow, { borderTopColor: colors.border }]}>
+                  <View style={styles.batchField}>
+                    <Text style={[styles.batchFieldLabel, { color: colors.mutedForeground }]}>
+                      Batch No (Optional)
+                    </Text>
+                    <TextInput
+                      value={row.batchNoText}
+                      onChangeText={(text) => handleBatchNoChange(row.productCode, text)}
+                      placeholder="Auto B-001..."
+                      placeholderTextColor={colors.mutedForeground}
+                      autoCapitalize="characters"
+                      style={[
+                        styles.batchInput,
+                        {
+                          color: colors.foreground,
+                          borderColor: colors.border,
+                          backgroundColor: colors.background,
+                        },
+                      ]}
+                    />
+                  </View>
+
+                  <View style={styles.batchField}>
+                    <Text style={[styles.batchFieldLabel, { color: colors.mutedForeground }]}>
+                      Expiry Date (Optional)
+                    </Text>
+                    <View style={styles.expiryPickerRow}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setExpiryPickerCode(row.productCode);
+                        }}
+                        style={[
+                          styles.expiryBtn,
+                          {
+                            borderColor: row.expiryDate ? colors.primary : colors.border,
+                            backgroundColor: colors.background,
+                          },
+                        ]}
+                        activeOpacity={0.8}
+                      >
+                        <Feather
+                          name="calendar"
+                          size={13}
+                          color={row.expiryDate ? colors.primary : colors.mutedForeground}
+                        />
+                        <Text
+                          style={[
+                            styles.expiryBtnText,
+                            {
+                              color: row.expiryDate
+                                ? colors.foreground
+                                : colors.mutedForeground,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {row.expiryDate ? formatStockDate(row.expiryDate) : "Skip / Pick Date"}
+                        </Text>
+                      </TouchableOpacity>
+                      {row.expiryDate && (
+                        <TouchableOpacity
+                          onPress={() => handleExpirySelect(row.productCode, null)}
+                          style={[
+                            styles.expiryClearBtn,
+                            { backgroundColor: colors.secondary, borderColor: colors.border },
+                          ]}
+                        >
+                          <Feather name="x" size={13} color={colors.mutedForeground} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              )}
             </View>
           );
         })}
 
-        {/* Save Delivery Check Button */}
-        <TouchableOpacity
-          onPress={handleSave}
-          style={[styles.saveBtn, { backgroundColor: colors.accent }]}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.saveBtnText}>Save Delivery Check</Text>
-        </TouchableOpacity>
+        {!isSuperseded && (
+          <>
+            {savedToastVisible && (
+              <View style={[styles.savedToast, { backgroundColor: colors.success }]}>
+                <Feather name="check-circle" size={15} color="#fff" />
+                <Text style={styles.savedToastText}>Delivery Saved</Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              onPress={handleSave}
+              disabled={!isQueuePendingOrder && savedToastVisible}
+              style={[
+                styles.saveBtn,
+                {
+                  backgroundColor: colors.accent,
+                  opacity: !isQueuePendingOrder && savedToastVisible ? 0.7 : 1,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.saveBtnText}>Save Delivery Check</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
 
       {/* Reason Picker Modal */}
@@ -600,51 +938,20 @@ export default function DeliveryCheckScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
-
-      {/* Shortage Summary Modal */}
-      <Modal
-        visible={shortageSummaryModal !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={handleCloseWithChanges}
-      >
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
-              Delivery Saved With Shortage
-            </Text>
-            <Text style={[styles.modalMessage, { color: colors.mutedForeground }]}>
-              {shortageSummaryModal?.summary}
-            </Text>
-            <View style={styles.modalActionsCol}>
-              <TouchableOpacity
-                onPress={handleCreateShortageOrder}
-                style={[styles.modalPrimaryBtn, { backgroundColor: colors.primary }]}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.modalPrimaryBtnText}>Create Shortage Order</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleCloseWithChanges}
-                style={[
-                  styles.modalSecondaryBtn,
-                  { backgroundColor: colors.secondary, borderColor: colors.border },
-                ]}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.modalSecondaryBtnText, { color: colors.foreground }]}>
-                  Close With Changes
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Expiry Calendar Picker Modal */}
+      <CalendarPickerModal
+        visible={expiryPickerCode !== null}
+        title="Expiry Date (Optional)"
+        value={rows.find((r) => r.productCode === expiryPickerCode)?.expiryDate ?? null}
+        allowClear
+        clearLabel="Skip (Expiry Not Entered)"
+        onSelect={(ymd) => {
+          if (expiryPickerCode) {
+            handleExpirySelect(expiryPickerCode, ymd);
+          }
+        }}
+        onClose={() => setExpiryPickerCode(null)}
+      />
     </View>
   );
 }
@@ -656,6 +963,117 @@ const styles = StyleSheet.create({
   backBtn: { padding: 4 },
   headerTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
+  doneHeaderBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 100,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  doneHeaderBtnText: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#fff" },
+  progressHeaderPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 100,
+    backgroundColor: "#F9E219",
+  },
+  progressHeaderPillText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#222222" },
+  savedToastBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+  },
+  queueCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
+    gap: 8,
+  },
+  queueCardTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  queueOrderDate: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+  },
+  queueStatusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 100,
+    borderWidth: 1,
+  },
+  queueStatusText: {
+    fontSize: 11,
+    fontFamily: "Inter_700Bold",
+  },
+  queueCardBottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  queueMetaText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+  },
+  queueRightWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  queueNetTotal: {
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+  },
+  allDoneWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 12,
+  },
+  allDoneIconBox: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  allDoneTitle: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
+  },
+  allDoneSub: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    textAlign: "center",
+    lineHeight: 19,
+  },
+  backHomeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: 12,
+    marginTop: 6,
+  },
+  backHomeBtnText: {
+    color: "#fff",
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+  },
   scrollContent: { padding: 14, gap: 12 },
   orderInfoCard: { borderRadius: 12, borderWidth: 1, padding: 14, gap: 10 },
   infoItem: { gap: 2 },
@@ -672,6 +1090,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   allSameBtnText: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  supersededBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  supersededBannerText: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold", lineHeight: 17 },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -755,6 +1183,52 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   excessTagText: { fontSize: 11, fontFamily: "Inter_700Bold", color: "#b8860b" },
+  batchRow: {
+    borderTopWidth: 1,
+    paddingTop: 10,
+    flexDirection: "row",
+    gap: 10,
+  },
+  batchField: { flex: 1, gap: 4 },
+  batchFieldLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  batchInput: {
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+  },
+  expiryPickerRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  expiryBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  expiryBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", flex: 1 },
+  expiryClearBtn: {
+    width: 32,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  savedToast: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+  },
+  savedToastText: { color: "#fff", fontSize: 13, fontFamily: "Inter_700Bold" },
   saveBtn: {
     alignItems: "center",
     justifyContent: "center",
