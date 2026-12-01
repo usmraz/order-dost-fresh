@@ -218,6 +218,10 @@ function buildSummaryText(counts: Partial<Record<SectionKey, number>>): string {
   return parts.join(", ");
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 function validateAndParseBackup(rawText: string, fileName?: string): RestorePreview {
   if (fileName && !fileName.toLowerCase().endsWith(".json")) {
     throw new Error("Invalid backup file");
@@ -256,9 +260,13 @@ function validateAndParseBackup(rawText: string, fileName?: string): RestorePrev
       (p: any) =>
         p &&
         typeof p === "object" &&
+        !Array.isArray(p) &&
         typeof p.code === "string" &&
         typeof p.name === "string" &&
-        typeof p.pricePerPack === "number"
+        typeof p.category === "string" &&
+        typeof p.packSize === "string" &&
+        isFiniteNumber(p.pricePerPack) &&
+        p.pricePerPack >= 0
     );
     if (!validProducts) throw new Error("Invalid backup file");
     available.products = true;
@@ -279,9 +287,13 @@ function validateAndParseBackup(rawText: string, fileName?: string): RestorePrev
       (r: any) =>
         r &&
         typeof r === "object" &&
-        typeof r.Cash === "number" &&
-        typeof r.BG === "number" &&
-        typeof r.Credit === "number"
+        !Array.isArray(r) &&
+        isFiniteNumber(r.Cash) &&
+        isFiniteNumber(r.BG) &&
+        isFiniteNumber(r.Credit) &&
+        r.Cash >= 0 && r.Cash <= 100 &&
+        r.BG >= 0 && r.BG <= 100 &&
+        r.Credit >= 0 && r.Credit <= 100
     );
     if (!validDiscounts) throw new Error("Invalid backup file");
     available.categoryDiscounts = true;
@@ -294,8 +306,18 @@ function validateAndParseBackup(rawText: string, fileName?: string): RestorePrev
       (p: any) =>
         p &&
         typeof p === "object" &&
+        !Array.isArray(p) &&
         typeof p.id === "string" &&
-        typeof p.name === "string"
+        typeof p.name === "string" &&
+        typeof p.startDate === "string" &&
+        typeof p.endDate === "string" &&
+        typeof p.active === "boolean" &&
+        isFiniteNumber(p.extraDiscountPercent) &&
+        p.extraDiscountPercent >= 0 &&
+        isFiniteNumber(p.absAmount) &&
+        p.absAmount >= 0 &&
+        Array.isArray(p.productCodes) &&
+        p.productCodes.every((code: any) => typeof code === "string")
     );
     if (!validAbs) throw new Error("Invalid backup file");
     available.absPolicies = true;
@@ -308,8 +330,31 @@ function validateAndParseBackup(rawText: string, fileName?: string): RestorePrev
       (o: any) =>
         o &&
         typeof o === "object" &&
+        !Array.isArray(o) &&
         typeof o.id === "string" &&
-        Array.isArray(o.items)
+        typeof o.date === "string" &&
+        ["Cash", "BG", "Credit", "ABS"].includes(o.paymentMode) &&
+        ["Regular", "ABS"].includes(o.cashType) &&
+        isFiniteNumber(o.grossTotal) &&
+        isFiniteNumber(o.totalDiscount) &&
+        isFiniteNumber(o.netTotal) &&
+        typeof o.smsText === "string" &&
+        Array.isArray(o.items) &&
+        o.items.every(
+          (item: any) =>
+            item &&
+            typeof item === "object" &&
+            !Array.isArray(item) &&
+            typeof item.productCode === "string" &&
+            typeof item.productName === "string" &&
+            isFiniteNumber(item.quantity) &&
+            item.quantity > 0 &&
+            isFiniteNumber(item.netValue) &&
+            (item.pricePerPack === undefined || isFiniteNumber(item.pricePerPack))
+        ) &&
+        (o.whtRate === undefined || isFiniteNumber(o.whtRate)) &&
+        (o.whtAmount === undefined || isFiniteNumber(o.whtAmount)) &&
+        (o.finalAmount === undefined || isFiniteNumber(o.finalAmount))
     );
     if (!validOrders) throw new Error("Invalid backup file");
     available.orders = true;
