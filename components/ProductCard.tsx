@@ -1,12 +1,18 @@
-import { CategoryBadge } from "@/components/CategoryBadge";
+import {
+ CategoryBadge } from "@/components/CategoryBadge";
 import { Product } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
-import { CashType, PaymentMode } from "@/context/OrderContext";
+import { CashType,
+ PaymentMode } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet,
+ TouchableOpacity,
+ View ,
+} from "react-native";
+import { Text } from "@/components/ScaledText";
 
 interface Props {
   product: Product;
@@ -61,7 +67,7 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
   return (
     <View style={[styles.card, {
       backgroundColor: colors.card,
-      borderColor: isInOrder ? colors.primary : colors.border,
+      borderColor: isInOrder ? colors.primaryText : colors.border,
       borderWidth: isInOrder ? 2 : 1,
     }]}>
       <View style={styles.header}>
@@ -71,8 +77,8 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
           <View style={styles.badgeRow}>
             <CategoryBadge category={product.category} />
             {absInfo && (
-              <View style={[styles.absBadge, { backgroundColor: `${colors.accent}33` }]}>
-                <Text style={[styles.absText, { color: "#b8860b" }]}>{absInfo}</Text>
+              <View style={[styles.absBadge, { backgroundColor: `${colors.accent}28` }]}>
+                <Text style={[styles.absText, { color: colors.amberText }]}>{absInfo}</Text>
               </View>
             )}
           </View>
@@ -106,12 +112,12 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
           <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>Price / Pack</Text>
           <Text style={[styles.strikePrice, { color: colors.mutedForeground }]}>{fmt(product.pricePerPack)}</Text>
         </View>
-        <View style={[styles.discountBubble, { backgroundColor: `${colors.primary}18` }]}>
-          <Text style={[styles.discountText, { color: colors.primary }]}>{discountRate}% OFF</Text>
+        <View style={[styles.discountBubble, { backgroundColor: `${colors.primaryText}20` }]}>
+          <Text style={[styles.discountText, { color: colors.primaryText }]}>{discountRate}% OFF</Text>
         </View>
         <View style={styles.priceBlock}>
           <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>Net / Pack</Text>
-          <Text style={[styles.netPrice, { color: colors.primary }]}>{fmt(netPackPrice)}</Text>
+          <Text style={[styles.netPrice, { color: colors.primaryText }]}>{fmt(netPackPrice)}</Text>
         </View>
       </View>
       <Text style={[styles.packSize, { color: colors.mutedForeground }]}>{product.packSize}</Text>

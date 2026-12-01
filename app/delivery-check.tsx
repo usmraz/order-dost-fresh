@@ -1,4 +1,5 @@
-import { CalendarPickerModal } from "@/components/CalendarPickerModal";
+import {
+ CalendarPickerModal } from "@/components/CalendarPickerModal";
 import {
   DeliveryCheckItem,
   DeliveryShortageReason,
@@ -17,18 +18,22 @@ import {
 import { formatStockDate } from "@/utils/stock";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { router,
+ useLocalSearchParams } from "expo-router";
+import React,
+ { useEffect,
+ useMemo,
+ useRef,
+ useState } from "react";
 import {
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const SHORTAGE_REASONS: DeliveryShortageReason[] = [
@@ -368,7 +373,7 @@ export default function DeliveryCheckScreen() {
   if (activeOrderId && !order) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+        <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
           <View style={styles.headerRow}>
             <TouchableOpacity onPress={handleFormBack} style={styles.backBtn}>
               <Feather name="arrow-left" size={20} color="#fff" />
@@ -389,7 +394,7 @@ export default function DeliveryCheckScreen() {
 
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+        <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
           <View style={styles.headerRow}>
             <TouchableOpacity onPress={handleExitScreen} style={styles.backBtn}>
               <Feather name="arrow-left" size={20} color="#fff" />
@@ -505,7 +510,7 @@ export default function DeliveryCheckScreen() {
                       {item.items.length} {item.items.length === 1 ? "product" : "products"}
                     </Text>
                     <View style={styles.queueRightWrap}>
-                      <Text style={[styles.queueNetTotal, { color: colors.primary }]}>
+                      <Text style={[styles.queueNetTotal, { color: colors.primaryText }]}>
                         {fmt(item.netTotal)}
                       </Text>
                       <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
@@ -526,7 +531,7 @@ export default function DeliveryCheckScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={handleFormBack} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />

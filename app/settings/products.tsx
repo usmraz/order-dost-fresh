@@ -1,6 +1,9 @@
-import { CategoryBadge } from "@/components/CategoryBadge";
+import {
+ CategoryBadge } from "@/components/CategoryBadge";
 import { PriceListUpdateModal } from "@/components/PriceListUpdateModal";
-import { CATEGORIES, Category, Product } from "@/constants/defaultData";
+import { CATEGORIES,
+ Category,
+ Product } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
@@ -16,7 +19,9 @@ import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React,
+ { useMemo,
+ useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -24,11 +29,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type StatusFilter = "all" | "active" | "archived";
@@ -455,7 +459,7 @@ export default function ProductManagerScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
         </TouchableOpacity>
@@ -520,6 +524,8 @@ export default function ProductManagerScreen() {
             placeholderTextColor={colors.mutedForeground}
             value={search}
             onChangeText={setSearch}
+            numberOfLines={1}
+            multiline={false}
             style={[styles.searchInput, { color: colors.foreground }]}
           />
           {search.length > 0 && (
@@ -1244,16 +1250,24 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   searchBox: {
+    flex: 1,
+    height: 48,
     flexDirection: "row",
     alignItems: "center",
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 9,
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    paddingVertical: 0,
+    includeFontPadding: false,
+  },
   dropdownTrigger: {
+    height: 48,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,

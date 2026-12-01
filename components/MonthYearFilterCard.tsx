@@ -1,9 +1,14 @@
-import { useTheme } from "@/context/ThemeContext";
+import {
+ useTheme } from "@/context/ThemeContext";
 import { REPORT_MONTH_NAMES } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet,
+ TouchableOpacity,
+ View ,
+} from "react-native";
+import { Text } from "@/components/ScaledText";
 
 const SHORT_MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",

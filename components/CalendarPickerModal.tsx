@@ -1,9 +1,21 @@
-import { useTheme } from "@/context/ThemeContext";
-import { parseYMD, REPORT_MONTH_NAMES, REPORT_WEEKDAYS, toYMD } from "@/utils/orderReport";
+import {
+ useTheme } from "@/context/ThemeContext";
+import { parseYMD,
+ REPORT_MONTH_NAMES,
+ REPORT_WEEKDAYS,
+ toYMD } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useMemo, useState } from "react";
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React,
+ { useEffect,
+ useMemo,
+ useState } from "react";
+import { Modal,
+ StyleSheet,
+ TouchableOpacity,
+ View ,
+} from "react-native";
+import { Text } from "@/components/ScaledText";
 
 interface CalendarPickerModalProps {
   visible: boolean;

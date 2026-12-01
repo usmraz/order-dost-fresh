@@ -1,6 +1,10 @@
-import { Product } from "@/constants/defaultData";
-import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
-import { DEFAULT_WHT_RATE, OrderItem, useOrder } from "@/context/OrderContext";
+import {
+ Product } from "@/constants/defaultData";
+import { isOrderSuperseded,
+ useAppData } from "@/context/AppDataContext";
+import { DEFAULT_WHT_RATE,
+ OrderItem,
+ useOrder } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import {
@@ -14,22 +18,26 @@ import {
   getOrderTypeBadge,
   getOrderTypeColor,
 } from "@/utils/orderReport";
-import { buildOrderReportPdfHtml, exportAndShareA4Pdf } from "@/utils/orderReportPdf";
+import { buildOrderReportPdfHtml,
+ exportAndShareA4Pdf } from "@/utils/orderReportPdf";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { router,
+ useLocalSearchParams } from "expo-router";
+import React,
+ { useMemo,
+ useState } from "react";
 import {
   ActivityIndicator,
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function OrderDetailScreen() {
@@ -177,7 +185,7 @@ export default function OrderDetailScreen() {
   if (!order || !financials || !revisionSummary) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+        <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
           <View style={styles.headerRow}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
               <Feather name="arrow-left" size={20} color="#fff" />
@@ -203,7 +211,7 @@ export default function OrderDetailScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />

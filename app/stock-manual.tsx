@@ -1,4 +1,5 @@
-import { useAppData } from "@/context/AppDataContext";
+import {
+ useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
@@ -11,16 +12,19 @@ import {
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React,
+ { useEffect,
+ useMemo,
+ useRef,
+ useState } from "react";
 import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ManualStockUpdateScreen() {
@@ -143,7 +147,7 @@ export default function ManualStockUpdateScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />
@@ -332,15 +336,22 @@ const styles = StyleSheet.create({
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
   scrollContent: { padding: 14, gap: 10 },
   searchBox: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 42,
+    height: 48,
   },
-  searchInput: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium" },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    paddingVertical: 0,
+    includeFontPadding: false,
+  },
   card: { borderRadius: 12, padding: 12, gap: 8 },
   rowMain: { flexDirection: "row", alignItems: "center", gap: 12 },
   codeBadgeRow: { flexDirection: "row", alignItems: "center", gap: 8 },

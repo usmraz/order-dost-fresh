@@ -10,35 +10,39 @@ import * as Notifications from "expo-notifications";
 import { router, Stack, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { applyGlobalFontScalingCap, Text } from "@/components/ScaledText";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LicenseBanner } from "@/components/LicenseBanner";
 import { LicenseLock } from "@/components/LicenseLock";
 import { AppDataProvider, useAppData } from "@/context/AppDataContext";
 import { OrderProvider } from "@/context/OrderContext";
 import { StockProvider } from "@/context/StockContext";
-import { ThemeProvider } from "@/context/ThemeContext";
+import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import {
   checkAndSyncAbsNotifications,
   configureNotificationHandler,
   runDailyCheckIfNeeded,
 } from "@/utils/absNotifications";
 import {
+  BACKGROUND_SYNC_COOLDOWN_MS,
   checkInitialLicense,
+  evaluateCurrentLicenseState,
   forceRecheck,
   getCachedLicense,
   getDeviceId,
-  isCacheFresh,
   LicenseStatus,
-  OFFLINE_VERIFY_REASON,
   refreshLicenseInBackground,
+  shouldRunPeriodicSync,
   subscribeToNetworkReconnect,
+  VERIFICATION_REQUIRED_REASON,
 } from "@/utils/license";
 
+applyGlobalFontScalingCap();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const queryClient = new QueryClient();
@@ -118,10 +122,10 @@ function RootLayoutNav({ licenseStatus }: { licenseStatus: LicenseStatus }) {
 
   return (
     <>
-      {licenseStatus.type === "offline" ? (
-        <LicenseBanner type="offline" />
-      ) : licenseStatus.type === "trial" && licenseStatus.daysLeft !== undefined ? (
+      {licenseStatus.type === "trial" ? (
         <LicenseBanner type="trial" daysLeft={licenseStatus.daysLeft} />
+      ) : licenseStatus.type === "active" && licenseStatus.inOfflineGrace ? (
+        <LicenseBanner type="offline" graceDaysLeft={licenseStatus.graceDaysLeft} />
       ) : null}
       <Stack screenOptions={{ headerBackTitle: "Back" }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -146,12 +150,98 @@ function RootLayoutNav({ licenseStatus }: { licenseStatus: LicenseStatus }) {
   );
 }
 
+function ThemedAppShell({ licenseStatus }: { licenseStatus: LicenseStatus }) {
+  const { colors } = useTheme();
+  return (
+    <>
+      <StatusBar style="light" backgroundColor={colors.headerBg} />
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.headerBg }} edges={["top", "left", "right"]}>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+          <RootLayoutNav licenseStatus={licenseStatus} />
+        </GestureHandlerRootView>
+      </SafeAreaView>
+    </>
+  );
+}
+
 export default function RootLayout() {
   const [appReady, setAppReady] = useState(false);
   const [licenseStatus, setLicenseStatus] = useState<LicenseStatus | null>(null);
   const [deviceId, setDeviceId] = useState("");
   const retryCountRef = useRef(0);
   const retryInFlightRef = useRef(false);
+  const pendingReconnectSyncRef = useRef(false);
+  const lastSyncAttemptRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const licenseStatusRef = useRef<LicenseStatus | null>(null);
+  licenseStatusRef.current = licenseStatus;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const runSharedLicenseSync = useCallback(
+    async (
+      targetDeviceId: string,
+      options: { force: boolean; countAgainstCap: boolean }
+    ) => {
+      if (!targetDeviceId || !isMountedRef.current) return;
+
+      if (retryInFlightRef.current) {
+        if (options.force) {
+          pendingReconnectSyncRef.current = true;
+        }
+        return;
+      }
+
+      const now = Date.now();
+      if (!options.force && now - lastSyncAttemptRef.current < BACKGROUND_SYNC_COOLDOWN_MS) {
+        return;
+      }
+
+      retryInFlightRef.current = true;
+      lastSyncAttemptRef.current = now;
+      if (options.countAgainstCap) {
+        retryCountRef.current += 1;
+      }
+
+      let syncResult: LicenseStatus | undefined;
+      try {
+        syncResult = await refreshLicenseInBackground(targetDeviceId);
+        if (isMountedRef.current) {
+          if (
+            syncResult.status === "approved" &&
+            !syncResult.needsServerRegistration &&
+            !syncResult.inOfflineGrace
+          ) {
+            retryCountRef.current = 0;
+          }
+          setLicenseStatus(syncResult);
+        }
+      } catch {
+        // Keep current evaluated state on unexpected error
+      } finally {
+        retryInFlightRef.current = false;
+        const shouldFollowUp =
+          pendingReconnectSyncRef.current &&
+          isMountedRef.current &&
+          (!syncResult ||
+            Boolean(syncResult.needsServerRegistration) ||
+            Boolean(syncResult.inOfflineGrace));
+        pendingReconnectSyncRef.current = false;
+        if (shouldFollowUp) {
+          void runSharedLicenseSync(targetDeviceId, {
+            force: true,
+            countAgainstCap: false,
+          });
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -175,7 +265,7 @@ export default function RootLayout() {
               ])
             : Promise.resolve();
 
-        // Read device ID and cached license locally (non-blocking, no network)
+        // Read device ID and signed local license state (non-blocking, no network)
         const [, id, cached] = await Promise.all([
           fontPromise,
           getDeviceId(),
@@ -190,31 +280,33 @@ export default function RootLayout() {
         SplashScreen.hideAsync().catch(() => {});
 
         if (cached) {
-          // Cache-first: show app immediately
+          // Open immediately with locally verified state (including cached denials)
           setLicenseStatus(cached);
 
-          // Retry in background if cache is >= 24h old or was offline
-          if (!isCacheFresh(cached)) {
-            refreshLicenseInBackground(id).then((fresh) => {
-              if (!cancelled) {
-                setLicenseStatus(fresh);
-              }
-            });
-          }
+          // Always synchronize quietly in the background on startup using shared in-flight guard
+          void runSharedLicenseSync(id, { force: true, countAgainstCap: false });
         } else {
-          // First install (no saved license): check server with 15s timeout (fail-open)
-          const initial = await checkInitialLicense(id);
-          if (!cancelled) {
-            setLicenseStatus(initial);
+          // Clean first launch (or reinstall with cleared storage): check server with bounded timeout
+          retryInFlightRef.current = true;
+          lastSyncAttemptRef.current = Date.now();
+          try {
+            const initial = await checkInitialLicense(id);
+            if (!cancelled) {
+              setLicenseStatus(initial);
+            }
+          } finally {
+            retryInFlightRef.current = false;
           }
         }
       } catch (e) {
         console.warn("Prepare error:", e);
         if (!cancelled) {
+          // Never grant approval from the RootLayout catch handler
           setLicenseStatus({
-            status: "approved",
-            type: "offline",
-            reason: OFFLINE_VERIFY_REASON,
+            status: "denied",
+            type: "denied",
+            code: "verification_failed",
+            reason: VERIFICATION_REQUIRED_REASON,
             checkedAt: Date.now(),
           });
           setAppReady(true);
@@ -230,54 +322,71 @@ export default function RootLayout() {
       cancelled = true;
       clearTimeout(splashTimer);
     };
-  }, []);
+  }, [runSharedLicenseSync]);
 
-  // In-session background retry (60s intervals, max 3 retries) + immediate retry on network reconnect
+  const hasLicenseStatus = Boolean(licenseStatus);
+
+  // Periodic local expiry/clock check + 24h active sync + automatic background sync on reconnect/resume
   useEffect(() => {
-    if (!deviceId || !licenseStatus || licenseStatus.type !== "offline") {
-      if (licenseStatus && licenseStatus.type !== "offline") {
-        retryCountRef.current = 0;
-      }
-      return;
-    }
+    if (!deviceId || !hasLicenseStatus) return;
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const runSilentRetry = async (countAgainstCap: boolean) => {
-      if (cancelled || retryInFlightRef.current) return;
-      if (countAgainstCap && retryCountRef.current >= 3) return;
+    const schedulePeriodicCheck = () => {
+      if (cancelled) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (cancelled) return;
+        const current = licenseStatusRef.current;
+        if (!current) return;
 
-      retryInFlightRef.current = true;
-      if (countAgainstCap) {
-        retryCountRef.current += 1;
-      }
-
-      try {
-        const next = await refreshLicenseInBackground(deviceId);
-        if (!cancelled) {
-          setLicenseStatus(next);
-          if (next.type === "offline" && retryCountRef.current < 3) {
-            scheduleNextRetry();
+        let latestStatus = current;
+        if (current.status === "approved") {
+          const localEval = await evaluateCurrentLicenseState(deviceId);
+          if (cancelled) return;
+          latestStatus = localEval;
+          if (localEval.status === "denied") {
+            setLicenseStatus(localEval);
+            return;
+          }
+          if (
+            localEval.inOfflineGrace !== current.inOfflineGrace ||
+            localEval.daysLeft !== current.daysLeft ||
+            localEval.graceDaysLeft !== current.graceDaysLeft
+          ) {
+            setLicenseStatus(localEval);
           }
         }
-      } finally {
-        retryInFlightRef.current = false;
-      }
-    };
 
-    const scheduleNextRetry = () => {
-      if (cancelled || retryCountRef.current >= 3) return;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        runSilentRetry(true);
+        const syncDecision = shouldRunPeriodicSync(
+          latestStatus,
+          Date.now(),
+          retryCountRef.current,
+          lastSyncAttemptRef.current
+        );
+        if (syncDecision.shouldSync) {
+          await runSharedLicenseSync(deviceId, {
+            force: true,
+            countAgainstCap: syncDecision.countAgainstRetryCap,
+          });
+        }
+
+        schedulePeriodicCheck();
       }, 60000);
     };
 
-    scheduleNextRetry();
+    schedulePeriodicCheck();
 
     const unsubscribeReconnect = subscribeToNetworkReconnect(() => {
-      runSilentRetry(false);
+      const current = licenseStatusRef.current;
+      const forceImmediate = Boolean(
+        current?.needsServerRegistration || current?.inOfflineGrace
+      );
+      void runSharedLicenseSync(deviceId, {
+        force: forceImmediate,
+        countAgainstCap: false,
+      });
     });
 
     return () => {
@@ -285,11 +394,18 @@ export default function RootLayout() {
       if (timer) clearTimeout(timer);
       unsubscribeReconnect();
     };
-  }, [deviceId, licenseStatus]);
+  }, [deviceId, hasLicenseStatus, runSharedLicenseSync]);
 
   const handleRetry = async () => {
-    const result = await forceRecheck();
-    setLicenseStatus(result);
+    if (retryInFlightRef.current) return;
+    retryInFlightRef.current = true;
+    lastSyncAttemptRef.current = Date.now();
+    try {
+      const result = await forceRecheck();
+      setLicenseStatus(result);
+    } finally {
+      retryInFlightRef.current = false;
+    }
   };
 
   // Still loading
@@ -318,7 +434,9 @@ export default function RootLayout() {
         <SafeAreaView style={{ flex: 1, backgroundColor: "#0f172a" }} edges={["top", "bottom"]}>
           <LicenseLock
             deviceId={deviceId}
+            code={licenseStatus.code}
             reason={licenseStatus.reason}
+            errorDetail={licenseStatus.errorDetail}
             onRetry={handleRetry}
           />
         </SafeAreaView>
@@ -329,24 +447,19 @@ export default function RootLayout() {
   // Approved (active, trial, or offline) — load app normally
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" backgroundColor="#7A2B83" />
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#7A2B83" }} edges={["top", "left", "right"]}>
-        <ErrorBoundary>
-          <QueryClientProvider client={queryClient}>
-            <AppDataProvider>
-              <StockProvider>
-                <ThemeProvider>
-                  <OrderProvider>
-                    <GestureHandlerRootView style={{ flex: 1 }}>
-                      <RootLayoutNav licenseStatus={licenseStatus} />
-                    </GestureHandlerRootView>
-                  </OrderProvider>
-                </ThemeProvider>
-              </StockProvider>
-            </AppDataProvider>
-          </QueryClientProvider>
-        </ErrorBoundary>
-      </SafeAreaView>
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <AppDataProvider>
+            <StockProvider>
+              <ThemeProvider>
+                <OrderProvider>
+                  <ThemedAppShell licenseStatus={licenseStatus} />
+                </OrderProvider>
+              </ThemeProvider>
+            </StockProvider>
+          </AppDataProvider>
+        </QueryClientProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }

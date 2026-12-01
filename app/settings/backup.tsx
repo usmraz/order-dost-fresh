@@ -3,7 +3,9 @@ import {
   CategoryDiscountRates,
   Product,
 } from "@/constants/defaultData";
-import { ABSPolicy, ArchivedOrder, useAppData } from "@/context/AppDataContext";
+import { ABSPolicy,
+ ArchivedOrder,
+ useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
@@ -13,7 +15,10 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
-import React, { useCallback, useEffect, useState } from "react";
+import React,
+ { useCallback,
+ useEffect,
+ useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -21,10 +26,10 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type SectionKey = "products" | "categoryDiscounts" | "absPolicies" | "orders";
@@ -866,7 +871,7 @@ export default function BackupManagerScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
         </TouchableOpacity>

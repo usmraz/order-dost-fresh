@@ -1,4 +1,7 @@
-import { CATEGORIES, Category, Product } from "@/constants/defaultData";
+import {
+ CATEGORIES,
+ Category,
+ Product } from "@/constants/defaultData";
 import { useTheme } from "@/context/ThemeContext";
 import {
   applyPriceListUpdates,
@@ -10,17 +13,20 @@ import {
 } from "@/utils/priceListPdf";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useMemo, useState } from "react";
+import React,
+ { useEffect,
+ useMemo,
+ useState } from "react";
 import {
   ActivityIndicator,
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface PriceListUpdateModalProps {

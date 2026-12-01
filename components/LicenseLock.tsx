@@ -2,22 +2,87 @@ import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import React, { useState } from "react";
 import {
-    ActivityIndicator,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
+import type { LicenseCode } from "@/utils/license";
 
 interface Props {
   deviceId: string;
+  code?: LicenseCode;
   reason?: string;
+  errorDetail?: string;
   onRetry: () => Promise<void>;
 }
 
-export function LicenseLock({ deviceId, reason, onRetry }: Props) {
+function getLockDisplay(
+  code?: LicenseCode,
+  reason?: string
+): {
+  title: string;
+  message: string;
+  icon: "lock" | "clock" | "slash" | "wifi-off" | "alert-triangle";
+  badgeText: string;
+} {
+  switch (code) {
+    case "trial_expired":
+      return {
+        title: "Trial Expired",
+        message: "Your 5-day trial has ended. Contact Naya Sawera to activate this device.",
+        icon: "clock",
+        badgeText: reason || "Your 5-day trial has expired",
+      };
+    case "license_expired":
+      return {
+        title: "License Expired",
+        message: "Your license has expired. Please contact Naya Sawera to renew.",
+        icon: "clock",
+        badgeText: reason || "Your license has expired",
+      };
+    case "device_disabled":
+      return {
+        title: "Device Disabled",
+        message: "This device has been disabled. Please contact Naya Sawera for assistance.",
+        icon: "slash",
+        badgeText: reason || "Device Disabled",
+      };
+    case "grace_exhausted":
+      return {
+        title: "Verification Required",
+        message:
+          "Your license has not been verified online for 7 days. Connect to the internet and tap Check Again.",
+        icon: "wifi-off",
+        badgeText: reason || "Offline grace period ended",
+      };
+    case "clock_tampered":
+      return {
+        title: "Check Date & Time",
+        message:
+          "Device date/time appears incorrect. Restore automatic date & time or connect to verify.",
+        icon: "alert-triangle",
+        badgeText: reason || "Clock verification required",
+      };
+    case "verification_failed":
+    case "invalid_record":
+    default:
+      return {
+        title: "App Not Activated",
+        message:
+          "Connect to the internet and tap Check Again, or contact Naya Sawera to activate this device.",
+        icon: "wifi-off",
+        badgeText: reason || "Could not verify license",
+      };
+  }
+}
+
+export function LicenseLock({ deviceId, code, reason, errorDetail, onRetry }: Props) {
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
+
+  const display = getLockDisplay(code, reason);
 
   const handleCopy = async () => {
     await Clipboard.setStringAsync(deviceId);
@@ -27,8 +92,11 @@ export function LicenseLock({ deviceId, reason, onRetry }: Props) {
 
   const handleRetry = async () => {
     setRetrying(true);
-    await onRetry();
-    setRetrying(false);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
+    }
   };
 
   return (
@@ -37,33 +105,29 @@ export function LicenseLock({ deviceId, reason, onRetry }: Props) {
         <Feather name="lock" size={40} color="#ef4444" />
       </View>
 
-      <Text style={styles.title}>App Not Activated</Text>
-      <Text style={styles.message}>
-        Please contact Naya Sawera to activate this device.
-      </Text>
+      <Text style={styles.title}>{display.title}</Text>
+      <Text style={styles.message}>{display.message}</Text>
 
-      {reason ? (
-        <View style={styles.reasonBox}>
-          <Feather
-            name={
-              reason === "Device Disabled" || reason === "Trial expired"
-                ? "slash"
-                : "wifi-off"
-            }
-            size={14}
-            color="#ef4444"
-          />
-          <Text style={styles.reason}>
-            {reason === "Trial expired" ? "Your 10-day trial has expired." : reason}
-          </Text>
-        </View>
+      <View style={styles.reasonBox}>
+        <Feather name={display.icon} size={14} color="#ef4444" />
+        <Text style={styles.reason}>{display.badgeText}</Text>
+      </View>
+
+      {errorDetail && errorDetail !== display.badgeText ? (
+        <Text style={styles.errorDetail}>Last check: {errorDetail}</Text>
       ) : null}
 
       <View style={styles.deviceBox}>
         <Text style={styles.deviceLabel}>Your Device ID</Text>
-        <Text style={styles.deviceId} selectable>{deviceId}</Text>
+        <Text style={styles.deviceId} selectable>
+          {deviceId}
+        </Text>
         <TouchableOpacity onPress={handleCopy} style={styles.copyBtn} activeOpacity={0.8}>
-          <Feather name={copied ? "check" : "copy"} size={14} color={copied ? "#4f7942" : "#9ca3af"} />
+          <Feather
+            name={copied ? "check" : "copy"}
+            size={14}
+            color={copied ? "#4f7942" : "#9ca3af"}
+          />
           <Text style={[styles.copyText, { color: copied ? "#4f7942" : "#9ca3af" }]}>
             {copied ? "Copied!" : "Copy ID"}
           </Text>
@@ -141,6 +205,14 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     color: "#ef4444",
     textAlign: "center",
+    flexShrink: 1,
+  },
+  errorDetail: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#cbd5e1",
+    textAlign: "center",
+    marginTop: -10,
   },
   deviceBox: {
     backgroundColor: "#1e293b",

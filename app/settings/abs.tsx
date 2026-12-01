@@ -1,5 +1,7 @@
-import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
-import { ABSPolicy, useAppData } from "@/context/AppDataContext";
+import {
+ KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { ABSPolicy,
+ useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
   checkAndSyncAbsNotifications,
@@ -9,19 +11,23 @@ import { computeAbsConsumptionMap } from "@/utils/absSnapshot";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { router,
+ useLocalSearchParams } from "expo-router";
+import React,
+ { useEffect,
+ useMemo,
+ useRef,
+ useState } from "react";
 import {
   FlatList,
   Modal,
   Platform,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MONTH_NAMES = [
@@ -360,7 +366,7 @@ export default function ABSManagerScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
         </TouchableOpacity>
@@ -784,10 +790,12 @@ export default function ABSManagerScreen() {
               >
                 <Feather name="search" size={14} color={colors.mutedForeground} />
                 <TextInput
-                  placeholder="Search products (e.g. Match)..."
+                  placeholder="Search products..."
                   placeholderTextColor={colors.mutedForeground}
                   value={productSearch}
                   onChangeText={setProductSearch}
+                  numberOfLines={1}
+                  multiline={false}
                   style={[styles.searchInput, { color: colors.foreground }]}
                 />
                 {productSearch.length > 0 && (
@@ -1185,15 +1193,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   searchBox: {
+    width: "100%",
+    height: 48,
     flexDirection: "row",
     alignItems: "center",
     borderRadius: 10,
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    paddingVertical: 0,
+    includeFontPadding: false,
+  },
   selectAllBtn: {
     flexDirection: "row",
     alignItems: "center",

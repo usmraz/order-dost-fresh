@@ -1,4 +1,6 @@
-import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
+import {
+ isOrderSuperseded,
+ useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
 import { buildAbsSnapshotItems } from "@/utils/absSnapshot";
@@ -11,21 +13,29 @@ import {
   HomeSectionPreferences,
   loadHomeSectionPreferences,
 } from "@/utils/homeSections";
-import { formatStockDate, getExpiringSoonGroups } from "@/utils/stock";
+import { formatStockDate,
+ getExpiringSoonGroups } from "@/utils/stock";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { Href, router, useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Href,
+ router,
+ useFocusEffect } from "expo-router";
+import React,
+ { useCallback,
+ useEffect,
+ useMemo,
+ useRef,
+ useState } from "react";
 import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
 
 const REMINDED_IDS_KEY = "order_dost_delivery_reminded_ids_v1";
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,7 +53,7 @@ function formatTodayDate(): string {
 }
 
 export default function WelcomeScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, drafts, welcomeSummary, recalculateWelcomeSummary } = useAppData();
   const { batches } = useStock();
   const tabBarHeight = useBottomTabBarHeight();
@@ -224,7 +234,7 @@ export default function WelcomeScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Top Purple Header with Date & Inline Refresh */}
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>Order Dost</Text>
@@ -280,8 +290,8 @@ export default function WelcomeScreen() {
                     {
                       backgroundColor: refreshedNotice
                         ? "#4f7942"
-                        : `${colors.primary}15`,
-                      borderColor: refreshedNotice ? "#4f7942" : `${colors.primary}40`,
+                        : `${colors.primaryText}1F`,
+                      borderColor: refreshedNotice ? "#4f7942" : `${colors.primaryText}50`,
                     },
                   ]}
                   activeOpacity={0.8}
@@ -290,12 +300,12 @@ export default function WelcomeScreen() {
                   <Feather
                     name={refreshedNotice ? "check" : "refresh-cw"}
                     size={14}
-                    color={refreshedNotice ? "#fff" : colors.primary}
+                    color={refreshedNotice ? "#fff" : colors.primaryText}
                   />
                   <Text
                     style={[
                       styles.overviewRefreshText,
-                      { color: refreshedNotice ? "#fff" : colors.primary },
+                      { color: refreshedNotice ? "#fff" : colors.primaryText },
                     ]}
                   >
                     {refreshedNotice ? "Updated" : "Refresh"}
@@ -305,6 +315,9 @@ export default function WelcomeScreen() {
             ),
             quick_actions: (
           <View style={styles.heroSection}>
+            <Text style={[styles.sectionHeading, { color: colors.mutedForeground }]}>
+              QUICK ACTIONS
+            </Text>
             {/* Full-Width Accent Yellow Hero CTA */}
             <TouchableOpacity
               onPress={() => {
@@ -317,183 +330,196 @@ export default function WelcomeScreen() {
               <View style={styles.heroPlusCircle}>
                 <Feather name="plus" size={18} color="#F9E219" />
               </View>
-              <Text style={styles.heroOrderText}>New Order &amp; SMS</Text>
+              <Text
+                style={styles.heroOrderText}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                adjustsFontSizeToFit={false}
+              >
+                New Order &amp; SMS
+              </Text>
             </TouchableOpacity>
 
-            {/* Split Row: Check Delivery (Green) & Drafts & SMS */}
-            <View style={styles.splitRow}>
-              <TouchableOpacity
-                onPress={handleQuickCheckDelivery}
-                style={[styles.deliveryHeroBtn, { backgroundColor: colors.success }]}
-                activeOpacity={0.85}
-              >
-                <View style={styles.deliveryTopLine}>
-                  <Feather name="check-square" size={18} color="#fff" />
+            {/* 2x3 Quick Actions Equal Box Grid */}
+            <View style={styles.quickGrid}>
+              {/* Row 1: Check Delivery | Drafts & SMS */}
+              <View style={styles.quickRow}>
+                <TouchableOpacity
+                  onPress={handleQuickCheckDelivery}
+                  style={[
+                    styles.quickActionBox,
+                    { backgroundColor: "#4f7942", borderColor: "#4f7942" },
+                  ]}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.quickBoxLeft}>
+                    <Feather name="check-square" size={20} color="#FFFFFF" />
+                    <Text
+                      style={[styles.quickBoxText, { color: "#FFFFFF" }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      adjustsFontSizeToFit={false}
+                    >
+                      Check Delivery
+                    </Text>
+                  </View>
                   {uncheckedOrders.length > 0 && (
                     <View style={styles.dueBadge}>
-                      <Text style={styles.dueBadgeText}>
-                        {uncheckedOrders.length} due
+                      <Text style={styles.dueBadgeText} numberOfLines={1}>
+                        {uncheckedOrders.length} Due
                       </Text>
                     </View>
                   )}
-                </View>
-                <Text style={styles.deliveryHeroText}>Check Delivery</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push({ pathname: "/(tabs)/archive", params: { tab: "drafts" } });
-                }}
-                style={[
-                  styles.draftsHeroBtn,
-                  { backgroundColor: colors.card, borderColor: colors.primary },
-                ]}
-                activeOpacity={0.85}
-              >
-                <View style={styles.deliveryTopLine}>
-                  <Feather name="message-square" size={18} color={colors.primary} />
-                  {drafts.length > 0 && (
-                    <View
-                      style={[styles.draftsCountBadge, { backgroundColor: colors.primary }]}
-                    >
-                      <Text style={styles.draftsCountText}>{drafts.length}</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.draftsHeroText, { color: colors.primary }]}>
-                  Drafts &amp; SMS
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* 2x2 Quick Tools Grid */}
-            <View style={styles.quickGrid}>
-              <View style={styles.quickRow}>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/stock" as Href);
-                  }}
-                  style={[
-                    styles.quickCard,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.quickIconCircle, { backgroundColor: `${colors.success}1C` }]}>
-                    <Feather name="box" size={22} color={colors.success} />
-                  </View>
-                  <Text style={[styles.quickLabel, { color: colors.foreground }]}>Stock</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.selectionAsync();
-                    router.push("/stock-sales" as Href);
+                    router.push({ pathname: "/(tabs)/archive", params: { tab: "drafts" } });
                   }}
                   style={[
-                    styles.quickCard,
-                    { backgroundColor: colors.card, borderColor: colors.border },
+                    styles.quickActionBox,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: isDark ? "#9C4CA6" : "#7A2B83",
+                      borderWidth: 1.5,
+                    },
                   ]}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                 >
-                  <View style={[styles.quickIconCircle, { backgroundColor: `${colors.primary}18` }]}>
-                    <Feather name="shopping-bag" size={22} color={colors.primary} />
+                  <View style={styles.quickBoxLeft}>
+                    <Feather name="message-square" size={20} color={colors.primaryText} />
+                    <Text
+                      style={[styles.quickBoxText, { color: colors.primaryText }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      adjustsFontSizeToFit={false}
+                    >
+                      Drafts &amp; SMS
+                    </Text>
                   </View>
-                  <Text style={[styles.quickLabel, { color: colors.foreground }]}>Sales Entry</Text>
+                  {drafts.length > 0 && (
+                    <View
+                      style={[
+                        styles.draftsCountBadge,
+                        { backgroundColor: isDark ? "#D48CE0" : "#7A2B83" },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.draftsCountText,
+                          { color: isDark ? "#17141D" : "#FFFFFF" },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {drafts.length} Saved
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               </View>
 
+              {/* Row 2: Products | ABS Policies */}
               <View style={styles.quickRow}>
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.selectionAsync();
-                    router.push("/credit-ledger");
+                    router.push("/settings/products");
                   }}
                   style={[
-                    styles.quickCard,
+                    styles.quickActionBox,
                     { backgroundColor: colors.card, borderColor: colors.border },
                   ]}
                   activeOpacity={0.8}
                 >
-                  <View style={[styles.quickIconCircle, { backgroundColor: `${colors.primary}18` }]}>
-                    <Feather name="clock" size={22} color={colors.primary} />
+                  <View style={styles.quickBoxLeft}>
+                    <Feather name="box" size={20} color={colors.foreground} />
+                    <Text
+                      style={[styles.quickBoxText, { color: colors.foreground }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      adjustsFontSizeToFit={false}
+                    >
+                      Products
+                    </Text>
                   </View>
-                  <Text style={[styles.quickLabel, { color: colors.foreground }]}>Credit Ledger</Text>
                 </TouchableOpacity>
 
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push("/settings/abs");
+                  }}
+                  style={[
+                    styles.quickActionBox,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.quickBoxLeft}>
+                    <Feather name="file-text" size={20} color={colors.foreground} />
+                    <Text
+                      style={[styles.quickBoxText, { color: colors.foreground }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      adjustsFontSizeToFit={false}
+                    >
+                      ABS Policies
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+
+              {/* Row 3: Reports | Old Orders */}
+              <View style={styles.quickRow}>
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.selectionAsync();
                     router.push("/order-report");
                   }}
                   style={[
-                    styles.quickCard,
+                    styles.quickActionBox,
                     { backgroundColor: colors.card, borderColor: colors.border },
                   ]}
                   activeOpacity={0.8}
                 >
-                  <View style={[styles.quickIconCircle, { backgroundColor: `${colors.primary}18` }]}>
-                    <Feather name="bar-chart-2" size={22} color={colors.primary} />
+                  <View style={styles.quickBoxLeft}>
+                    <Feather name="bar-chart-2" size={20} color={colors.foreground} />
+                    <Text
+                      style={[styles.quickBoxText, { color: colors.foreground }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      adjustsFontSizeToFit={false}
+                    >
+                      Reports
+                    </Text>
                   </View>
-                  <Text style={[styles.quickLabel, { color: colors.foreground }]}>Reports</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push("/(tabs)/archive");
+                  }}
+                  style={[
+                    styles.quickActionBox,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.quickBoxLeft}>
+                    <Feather name="clock" size={20} color={colors.foreground} />
+                    <Text
+                      style={[styles.quickBoxText, { color: colors.foreground }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      adjustsFontSizeToFit={false}
+                    >
+                      Old Orders
+                    </Text>
+                  </View>
                 </TouchableOpacity>
               </View>
-            </View>
-
-            {/* Compact 3-Pill Strip: Products | ABS Policies | Archive */}
-            <View style={styles.pillStrip}>
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push("/settings/products");
-                }}
-                style={[
-                  styles.stripPill,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-                activeOpacity={0.8}
-              >
-                <Feather name="package" size={14} color={colors.primary} />
-                <Text style={[styles.stripPillText, { color: colors.foreground }]}>
-                  Products
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push("/settings/abs");
-                }}
-                style={[
-                  styles.stripPill,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-                activeOpacity={0.8}
-              >
-                <Feather name="star" size={14} color={colors.primary} />
-                <Text style={[styles.stripPillText, { color: colors.foreground }]}>
-                  ABS Policies
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push("/(tabs)/archive");
-                }}
-                style={[
-                  styles.stripPill,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-                activeOpacity={0.8}
-              >
-                <Feather name="archive" size={14} color={colors.primary} />
-                <Text style={[styles.stripPillText, { color: colors.foreground }]}>
-                  OLD ORDERS
-                </Text>
-              </TouchableOpacity>
             </View>
           </View>
             ),
@@ -536,8 +562,8 @@ export default function WelcomeScreen() {
           >
             <View style={styles.expiryHeaderRow}>
               <View style={styles.expiryTitleWrap}>
-                <View style={[styles.expiryIconBox, { backgroundColor: `${colors.primary}18` }]}>
-                  <Feather name="clock" size={18} color={colors.primary} />
+                <View style={[styles.expiryIconBox, { backgroundColor: `${colors.primaryText}20` }]}>
+                  <Feather name="clock" size={18} color={colors.primaryText} />
                 </View>
                 <View>
                   <Text style={[styles.expiryCardTitle, { color: colors.foreground }]}>
@@ -553,9 +579,9 @@ export default function WelcomeScreen() {
                   Haptics.selectionAsync();
                   router.push("/stock" as Href);
                 }}
-                style={[styles.openStockPill, { backgroundColor: `${colors.primary}16` }]}
+                style={[styles.openStockPill, { backgroundColor: `${colors.primaryText}20` }]}
               >
-                <Text style={[styles.openStockPillText, { color: colors.primary }]}>
+                <Text style={[styles.openStockPillText, { color: colors.primaryText }]}>
                   Open Stock
                 </Text>
               </TouchableOpacity>
@@ -568,18 +594,18 @@ export default function WelcomeScreen() {
             ) : (
               <>
                 <View style={styles.expiryCountsRow}>
-                  <View style={[styles.countPill, { backgroundColor: "#ef44441A" }]}>
+                  <View style={[styles.countPill, { backgroundColor: "#ef444422" }]}>
                     <Text style={[styles.countPillText, { color: "#ef4444" }]}>
                       Exp/30d: {redExpiryCount}
                     </Text>
                   </View>
-                  <View style={[styles.countPill, { backgroundColor: "#F9E21944" }]}>
-                    <Text style={[styles.countPillText, { color: "#8a6500" }]}>
+                  <View style={[styles.countPill, { backgroundColor: "#F9E21933" }]}>
+                    <Text style={[styles.countPillText, { color: colors.amberText }]}>
                       31-90d: {yellowExpiryCount}
                     </Text>
                   </View>
-                  <View style={[styles.countPill, { backgroundColor: "#4f79421A" }]}>
-                    <Text style={[styles.countPillText, { color: "#4f7942" }]}>
+                  <View style={[styles.countPill, { backgroundColor: `${colors.successText}22` }]}>
+                    <Text style={[styles.countPillText, { color: colors.successText }]}>
                       90+d: {greenExpiryCount}
                     </Text>
                   </View>
@@ -594,7 +620,7 @@ export default function WelcomeScreen() {
                     }}
                     style={[
                       styles.expiryRow,
-                      { backgroundColor: colors.background, borderColor: colors.border },
+                      { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
                     ]}
                     activeOpacity={0.8}
                   >
@@ -623,10 +649,10 @@ export default function WelcomeScreen() {
                   <View
                     style={[
                       styles.noExpirySection,
-                      { backgroundColor: "#6B647014", borderColor: "#6B647040" },
+                      { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
                     ]}
                   >
-                    <Text style={styles.noExpirySectionTitle}>
+                    <Text style={[styles.noExpirySectionTitle, { color: colors.mutedForeground }]}>
                       EXPIRY NOT ENTERED ({expiringGroups.notEntered.length})
                     </Text>
                     {visibleNoExpiry.map(({ batch }) => (
@@ -645,7 +671,7 @@ export default function WelcomeScreen() {
                         >
                           {batch.productName} ({batch.batchNo})
                         </Text>
-                        <Text style={styles.noExpiryQty}>
+                        <Text style={[styles.noExpiryQty, { color: colors.mutedForeground }]}>
                           {batch.quantityRemaining} ctns
                         </Text>
                       </TouchableOpacity>
@@ -659,7 +685,7 @@ export default function WelcomeScreen() {
                     onPress={() => setShowAllExpiring((v) => !v)}
                     style={styles.toggleExpiryBtn}
                   >
-                    <Text style={[styles.toggleExpiryText, { color: colors.primary }]}>
+                    <Text style={[styles.toggleExpiryText, { color: colors.primaryText }]}>
                       {showAllExpiring ? "Show Less" : "Show All Batches"}
                     </Text>
                   </TouchableOpacity>
@@ -671,50 +697,71 @@ export default function WelcomeScreen() {
             total_purchased: (
           <View
             style={[
-              styles.summaryCard,
+              styles.purchasedM3Card,
               { backgroundColor: colors.card, borderColor: colors.border },
             ]}
           >
-            <View style={[styles.cardIconBox, { backgroundColor: `${colors.success}20` }]}>
-              <Feather name="trending-up" size={20} color={colors.success} />
-            </View>
-            <View style={styles.cardBody}>
-              <Text style={[styles.cardTitle, { color: colors.mutedForeground }]}>
+            <View style={styles.purchasedHeaderRow}>
+              <View style={[styles.purchasedIconBox, { backgroundColor: `${colors.successText}22` }]}>
+                <Feather name="trending-up" size={18} color={colors.successText} />
+              </View>
+              <Text style={[styles.purchasedCardTitle, { color: colors.foreground }]}>
                 Total Purchased
               </Text>
-              <View style={styles.purchasedRow}>
-                <Text style={[styles.purchasedVal, { color: colors.foreground }]}>
-                  This Month: {fmtRs(welcomeSummary.purchasedThisMonth)}
+            </View>
+
+            <View style={styles.purchasedSplitRow}>
+              <View style={styles.purchasedMetricCol}>
+                <Text style={[styles.purchasedMetricLabel, { color: colors.mutedForeground }]}>
+                  This Month
                 </Text>
-                <Text style={[styles.purchasedVal, { color: colors.success }]}>
-                  This Year: {fmtRs(welcomeSummary.purchasedThisYear)}
+                <Text style={[styles.purchasedMetricVal, { color: colors.foreground }]}>
+                  {fmtRs(welcomeSummary.purchasedThisMonth)}
                 </Text>
               </View>
-              {uncheckedConfirmedOrders.length > 0 ? (
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/delivery-check");
-                  }}
-                  style={styles.deliveryVerifyLineBtn}
-                  activeOpacity={0.75}
-                >
-                  <Feather name="alert-circle" size={13} color="#EA580C" />
-                  <Text style={[styles.deliveryVerifyText, { color: "#EA580C" }]}>
-                    {uncheckedConfirmedOrders.length}{" "}
-                    {uncheckedConfirmedOrders.length === 1 ? "order" : "orders"} delivery not verified
-                  </Text>
-                  <Feather name="chevron-right" size={13} color="#EA580C" />
-                </TouchableOpacity>
-              ) : (
-                <View style={styles.deliveryVerifyLine}>
-                  <Feather name="check-circle" size={13} color={colors.success} />
-                  <Text style={[styles.deliveryVerifyText, { color: colors.success }]}>
-                    All deliveries verified
-                  </Text>
-                </View>
-              )}
+              <View style={[styles.purchasedVertDivider, { backgroundColor: colors.border }]} />
+              <View style={styles.purchasedMetricCol}>
+                <Text style={[styles.purchasedMetricLabel, { color: colors.mutedForeground }]}>
+                  This Year
+                </Text>
+                <Text style={[styles.purchasedMetricVal, { color: colors.successText }]}>
+                  {fmtRs(welcomeSummary.purchasedThisYear)}
+                </Text>
+              </View>
             </View>
+
+            {uncheckedConfirmedOrders.length > 0 ? (
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  router.push("/delivery-check");
+                }}
+                style={[
+                  styles.verifyStripBtn,
+                  { backgroundColor: isDark ? "#FBBF2418" : "#EA580C12" },
+                ]}
+                activeOpacity={0.75}
+              >
+                <Feather name="alert-triangle" size={14} color={colors.amberText} />
+                <Text style={[styles.verifyStripText, { color: colors.foreground }]}>
+                  {uncheckedConfirmedOrders.length}{" "}
+                  {uncheckedConfirmedOrders.length === 1 ? "order" : "orders"} delivery not verified
+                </Text>
+                <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            ) : (
+              <View
+                style={[
+                  styles.verifyStripBtn,
+                  { backgroundColor: `${colors.successText}18` },
+                ]}
+              >
+                <Feather name="check-circle" size={14} color={colors.successText} />
+                <Text style={[styles.verifyStripText, { color: colors.successText }]}>
+                  All deliveries verified
+                </Text>
+              </View>
+            )}
           </View>
             ),
             abs_snapshot: (
@@ -731,8 +778,8 @@ export default function WelcomeScreen() {
           >
             <View style={styles.absCardHeaderRow}>
               <View style={styles.expiryTitleWrap}>
-                <View style={[styles.expiryIconBox, { backgroundColor: `${colors.primary}18` }]}>
-                  <Feather name="star" size={18} color={colors.primary} />
+                <View style={[styles.expiryIconBox, { backgroundColor: `${colors.primaryText}20` }]}>
+                  <Feather name="star" size={18} color={colors.primaryText} />
                 </View>
                 <View>
                   <Text style={[styles.expiryCardTitle, { color: colors.foreground }]}>
@@ -743,7 +790,7 @@ export default function WelcomeScreen() {
                   </Text>
                 </View>
               </View>
-              <Feather name="chevron-right" size={18} color={colors.primary} />
+              <Feather name="chevron-right" size={18} color={colors.primaryText} />
             </View>
 
             {absSnapshotItems.length === 0 ? (
@@ -753,8 +800,8 @@ export default function WelcomeScreen() {
             ) : (
               <View style={styles.absSubCardsWrap}>
                 {absSnapshotItems.map((item) => {
-                  const fillColor = item.isLowRemaining ? "#ef4444" : "#4f7942";
-                  const remainingColor = item.remaining > 0 ? "#4f7942" : "#ef4444";
+                  const fillColor = item.isLowRemaining ? "#EF4444" : colors.successText;
+                  const remainingColor = item.remaining > 0 ? colors.successText : "#EF4444";
                   return (
                     <TouchableOpacity
                       key={item.policy.id}
@@ -767,7 +814,7 @@ export default function WelcomeScreen() {
                       }}
                       style={[
                         styles.absSubCard,
-                        { backgroundColor: colors.background, borderColor: colors.border },
+                        { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
                       ]}
                       activeOpacity={0.8}
                     >
@@ -788,7 +835,7 @@ export default function WelcomeScreen() {
 
                       {/* Row 2: Progress Bar + % Used */}
                       <View style={styles.absProgressRow}>
-                        <View style={styles.absProgressTrack}>
+                        <View style={[styles.absProgressTrack, { backgroundColor: colors.border }]}>
                           <View
                             style={[
                               styles.absProgressFill,
@@ -860,21 +907,21 @@ export default function WelcomeScreen() {
             credit_snapshot: (() => {
           const pillBg =
             creditSnapshot.urgencyLevel === "overdue"
-              ? "#ef4444"
+              ? "#EF4444"
               : creditSnapshot.urgencyLevel === "due_soon"
                 ? "#F9E219"
-                : "#4f7942";
+                : colors.success;
           const pillText =
-            creditSnapshot.urgencyLevel === "due_soon" ? "#222222" : "#FFFFFF";
+            creditSnapshot.urgencyLevel === "due_soon" ? "#17141D" : "#FFFFFF";
           const hasOverdue = creditSnapshot.overdueCount > 0;
           const isDueSoon =
             !hasOverdue &&
             creditSnapshot.nextDueDaysLeft !== null &&
             creditSnapshot.nextDueDaysLeft <= 7;
           const nextDueColor = hasOverdue
-            ? "#ef4444"
+            ? "#EF4444"
             : isDueSoon
-              ? "#EA580C"
+              ? colors.amberText
               : colors.mutedForeground;
 
           return (
@@ -905,8 +952,8 @@ export default function WelcomeScreen() {
 
               {creditSnapshot.unpaidOrdersCount === 0 ? (
                 <View style={styles.creditAllPaidRow}>
-                  <Feather name="check-circle" size={18} color="#4f7942" />
-                  <Text style={styles.creditAllPaidText}>
+                  <Feather name="check-circle" size={18} color={colors.successText} />
+                  <Text style={[styles.creditAllPaidText, { color: colors.successText }]}>
                     No Credit Outstanding — All Paid
                   </Text>
                 </View>
@@ -920,7 +967,7 @@ export default function WelcomeScreen() {
                     <Text
                       style={[
                         styles.creditTotalDueVal,
-                        { color: hasOverdue ? "#ef4444" : colors.foreground },
+                        { color: hasOverdue ? "#EF4444" : colors.foreground },
                       ]}
                     >
                       {fmtRs(creditSnapshot.totalCreditDue)}
@@ -929,13 +976,13 @@ export default function WelcomeScreen() {
 
                   {/* Row 2: Progress Bar */}
                   <View style={styles.absProgressRow}>
-                    <View style={styles.absProgressTrack}>
+                    <View style={[styles.absProgressTrack, { backgroundColor: colors.border }]}>
                       <View
                         style={[
                           styles.absProgressFill,
                           {
                             width: `${creditSnapshot.clampedPaidPercent}%`,
-                            backgroundColor: "#4f7942",
+                            backgroundColor: colors.successText,
                           },
                         ]}
                       />
@@ -951,7 +998,7 @@ export default function WelcomeScreen() {
                       <Text style={[styles.absMetricLabel, { color: colors.mutedForeground }]}>
                         Paid
                       </Text>
-                      <Text style={[styles.creditPaidVal, { color: "#4f7942" }]}>
+                      <Text style={[styles.creditPaidVal, { color: colors.successText }]}>
                         {fmtRs(creditSnapshot.totalPaid)}
                       </Text>
                     </View>
@@ -959,7 +1006,7 @@ export default function WelcomeScreen() {
                       <Text style={[styles.absMetricLabel, { color: colors.mutedForeground }]}>
                         Unpaid
                       </Text>
-                      <Text style={[styles.creditUnpaidVal, { color: "#ef4444" }]}>
+                      <Text style={[styles.creditUnpaidVal, { color: "#EF4444" }]}>
                         {fmtRs(creditSnapshot.totalCreditDue)}
                       </Text>
                     </View>
@@ -971,7 +1018,7 @@ export default function WelcomeScreen() {
                       style={[
                         styles.creditOverdueText,
                         {
-                          color: hasOverdue ? "#ef4444" : "#4f7942",
+                          color: hasOverdue ? "#EF4444" : colors.successText,
                           fontFamily: hasOverdue ? "Inter_700Bold" : "Inter_600SemiBold",
                         },
                       ]}
@@ -1100,7 +1147,7 @@ export default function WelcomeScreen() {
                   ]}
                   activeOpacity={0.8}
                 >
-                  <Feather name="credit-card" size={18} color={colors.primary} />
+                  <Feather name="credit-card" size={18} color={colors.primaryText} />
                   <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
                     By Payment Mode
                   </Text>
@@ -1117,7 +1164,7 @@ export default function WelcomeScreen() {
                   ]}
                   activeOpacity={0.8}
                 >
-                  <Feather name="layers" size={18} color={colors.primary} />
+                  <Feather name="layers" size={18} color={colors.primaryText} />
                   <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
                     By Category
                   </Text>
@@ -1136,7 +1183,7 @@ export default function WelcomeScreen() {
                   ]}
                   activeOpacity={0.8}
                 >
-                  <Feather name="star" size={18} color={colors.primary} />
+                  <Feather name="star" size={18} color={colors.primaryText} />
                   <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
                     By ABS Policy
                   </Text>
@@ -1153,7 +1200,7 @@ export default function WelcomeScreen() {
                   ]}
                   activeOpacity={0.8}
                 >
-                  <Feather name="clock" size={18} color={colors.primary} />
+                  <Feather name="clock" size={18} color={colors.primaryText} />
                   <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
                     Credit Ledger
                   </Text>
@@ -1164,10 +1211,39 @@ export default function WelcomeScreen() {
             ),
           };
 
+          let businessHeadingRendered = false;
+          const BUSINESS_SECTION_IDS = new Set<HomeSectionId>([
+            "expiring_soon",
+            "total_purchased",
+            "abs_snapshot",
+            "credit_snapshot",
+            "products_not_received",
+            "warehouse_unavailable",
+          ]);
+
           return visibleOrder.map((sectionId) => {
             const node = sectionNodes[sectionId];
             if (!node) return null;
-            return <React.Fragment key={sectionId}>{node}</React.Fragment>;
+            const showBusinessHeading =
+              !businessHeadingRendered && BUSINESS_SECTION_IDS.has(sectionId);
+            if (showBusinessHeading) {
+              businessHeadingRendered = true;
+            }
+            return (
+              <React.Fragment key={sectionId}>
+                {showBusinessHeading && (
+                  <Text
+                    style={[
+                      styles.sectionHeading,
+                      { color: colors.mutedForeground, marginTop: 4 },
+                    ]}
+                  >
+                    BUSINESS OVERVIEW
+                  </Text>
+                )}
+                {node}
+              </React.Fragment>
+            );
           });
         })()}
 
@@ -1254,7 +1330,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 14, gap: 12 },
   heroSection: { gap: 10 },
   heroOrderBtn: {
-    minHeight: 54,
+    minHeight: 56,
     borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -1272,73 +1348,47 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   heroOrderText: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#222222" },
-  splitRow: { flexDirection: "row", gap: 10 },
-  deliveryHeroBtn: {
+  quickGrid: { gap: 10 },
+  quickRow: { flexDirection: "row", gap: 10 },
+  quickActionBox: {
     flex: 1,
-    borderRadius: 12,
-    padding: 12,
-    gap: 6,
-  },
-  deliveryTopLine: {
+    minHeight: 56,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
+  },
+  quickBoxLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  quickBoxText: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
   },
   dueBadge: {
+    flexShrink: 0,
     backgroundColor: "#F9E219",
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 100,
   },
-  dueBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#222222" },
-  deliveryHeroText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
-  draftsHeroBtn: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    padding: 12,
-    gap: 6,
-  },
+  dueBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#17141D" },
   draftsCountBadge: {
+    flexShrink: 0,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 100,
   },
-  draftsCountText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff" },
-  draftsHeroText: { fontSize: 14, fontFamily: "Inter_700Bold" },
-  quickGrid: { gap: 10 },
-  quickRow: { flexDirection: "row", gap: 10 },
-  quickCard: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  quickIconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  quickLabel: { fontSize: 14, fontFamily: "Inter_700Bold", textAlign: "center" },
-  pillStrip: { flexDirection: "row", gap: 8 },
-  stripPill: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    borderRadius: 100,
-    borderWidth: 1,
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-  },
-  stripPillText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  draftsCountText: { fontSize: 10, fontFamily: "Inter_700Bold" },
   sectionHeading: { fontSize: 11, fontFamily: "Inter_700Bold", letterSpacing: 1 },
   reminderCard: {
     backgroundColor: "#dc2626",
@@ -1370,7 +1420,7 @@ const styles = StyleSheet.create({
   },
   checkNowBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#dc2626" },
   expiryCard: {
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     gap: 10,
@@ -1526,8 +1576,45 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_700Bold",
   },
+  purchasedM3Card: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    gap: 12,
+  },
+  purchasedHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  purchasedIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  purchasedCardTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
+  purchasedSplitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  purchasedMetricCol: { flex: 1, gap: 2 },
+  purchasedMetricLabel: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  purchasedMetricVal: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  purchasedVertDivider: { width: 1, height: 34 },
+  verifyStripBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  verifyStripText: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold" },
   absSnapshotCard: {
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     gap: 10,
@@ -1545,7 +1632,7 @@ const styles = StyleSheet.create({
   },
   absSubCardsWrap: { gap: 10 },
   absSubCard: {
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
     padding: 12,
     gap: 9,
@@ -1614,7 +1701,7 @@ const styles = StyleSheet.create({
   absDateWrap: { flexDirection: "row", alignItems: "center", gap: 4 },
   absLastDateText: { fontSize: 12 },
   creditSnapshotCard: {
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     gap: 10,

@@ -1,11 +1,18 @@
-import { CategoryBadge } from "@/components/CategoryBadge";
+import {
+ CategoryBadge } from "@/components/CategoryBadge";
 import { useAppData } from "@/context/AppDataContext";
-import { calculateItemTotal, OrderItem, OrderState } from "@/context/OrderContext";
+import { calculateItemTotal,
+ OrderItem,
+ OrderState } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { StyleSheet,
+ TouchableOpacity,
+ View ,
+} from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 
 interface Props {
   item: OrderItem;

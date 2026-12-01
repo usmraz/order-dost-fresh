@@ -1,5 +1,10 @@
-import { Link, Stack } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import {
+ Link,
+ Stack } from "expo-router";
+import { StyleSheet,
+ View ,
+} from "react-native";
+import { Text } from "@/components/ScaledText";
 
 export default function NotFoundScreen() {
   return (

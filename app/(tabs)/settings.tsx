@@ -1,9 +1,17 @@
-import { Feather } from "@expo/vector-icons";
+import {
+ Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { Href, router } from "expo-router";
+import { Href,
+ router } from "expo-router";
 import React from "react";
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform,
+ ScrollView,
+ StyleSheet,
+ TouchableOpacity,
+ View ,
+} from "react-native";
+import { Text } from "@/components/ScaledText";
 import { useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -33,8 +41,8 @@ function MenuItem({ icon, label, subtitle, onPress, badge, badgeColor }: MenuIte
       style={[styles.menuItem, { borderBottomColor: colors.border }]}
       activeOpacity={0.7}
     >
-      <View style={[styles.menuIcon, { backgroundColor: `${colors.primary}18` }]}>
-        <Feather name={icon as any} size={18} color={colors.primary} />
+      <View style={[styles.menuIcon, { backgroundColor: `${colors.primaryText}20` }]}>
+        <Feather name={icon as any} size={18} color={colors.primaryText} />
       </View>
       <View style={styles.menuText}>
         <Text style={[styles.menuLabel, { color: colors.foreground }]}>{label}</Text>
@@ -61,7 +69,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <Text style={styles.headerTitle}>Settings</Text>
       </View>
 

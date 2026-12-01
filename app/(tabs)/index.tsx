@@ -1,6 +1,10 @@
-import { CategoryBadge } from "@/components/CategoryBadge";
-import { CATEGORIES, Category, Product } from "@/constants/defaultData";
-import { isProductCoveredByPolicy, useAppData } from "@/context/AppDataContext";
+import {
+ CategoryBadge } from "@/components/CategoryBadge";
+import { CATEGORIES,
+ Category,
+ Product } from "@/constants/defaultData";
+import { isProductCoveredByPolicy,
+ useAppData } from "@/context/AppDataContext";
 import {
   buildDraftOrder,
   calculateItemTotal,
@@ -16,17 +20,20 @@ import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React,
+ { useEffect,
+ useMemo,
+ useRef,
+ useState } from "react";
 import {
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { ScaledTextInputRef, Text, TextInput } from "@/components/ScaledText";
 
 const PAYMENT_MODES = ["Cash", "BG", "Credit"] as const;
 
@@ -185,17 +192,17 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
         </View>
         <View style={styles.addCardInfoCol}>
           <Text style={[styles.addCardInfoLabel, { color: colors.mutedForeground }]}>Base Disc</Text>
-          <Text style={[styles.addCardInfoVal, { color: colors.primary }]}>{baseRate}%</Text>
+          <Text style={[styles.addCardInfoVal, { color: colors.primaryText }]}>{baseRate}%</Text>
         </View>
         {absRate > 0 && (
           <View style={styles.addCardInfoCol}>
             <Text style={[styles.addCardInfoLabel, { color: colors.mutedForeground }]}>ABS Extra</Text>
-            <Text style={[styles.addCardInfoVal, { color: "#b8860b" }]}>+{absRate}%</Text>
+            <Text style={[styles.addCardInfoVal, { color: colors.amberText }]}>+{absRate}%</Text>
           </View>
         )}
         <View style={styles.addCardInfoCol}>
           <Text style={[styles.addCardInfoLabel, { color: colors.mutedForeground }]}>Total Disc</Text>
-          <Text style={[styles.addCardInfoVal, { color: colors.success }]}>{totalDiscountRate}%</Text>
+          <Text style={[styles.addCardInfoVal, { color: colors.successText }]}>{totalDiscountRate}%</Text>
         </View>
       </View>
 
@@ -357,7 +364,7 @@ function OrderItemCard({
   const [absDropdownOpen, setAbsDropdownOpen] = useState(false);
   const [isEditingAddDisc, setIsEditingAddDisc] = useState(false);
   const [addDiscText, setAddDiscText] = useState(String(item.additionalDiscount ?? 0));
-  const priceInputRef = useRef<TextInput>(null);
+  const priceInputRef = useRef<ScaledTextInputRef>(null);
   const priceConfirmingRef = useRef(false);
 
   useEffect(() => {
@@ -1129,7 +1136,7 @@ export default function NewOrderScreen() {
   const [pendingMasterUpdate, setPendingMasterUpdate] = useState<PendingMasterUpdate | null>(null);
   const [whtInput, setWhtInput] = useState(state.whtRate.toString());
   const [draftSavedVisible, setDraftSavedVisible] = useState(false);
-  const searchRef = useRef<TextInput>(null);
+  const searchRef = useRef<ScaledTextInputRef>(null);
   const draftToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -1303,7 +1310,7 @@ export default function NewOrderScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
 
       {/* ── Header ── */}
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
 
         {/* Row 1: Title + Final Amount + Clear */}
         <View style={styles.headerTop}>
@@ -1370,10 +1377,12 @@ export default function NewOrderScreen() {
           <Feather name="search" size={15} color="#FFFFFF99" />
           <TextInput
             ref={searchRef}
-            placeholder="Type product name or code..."
+            placeholder="Search product or code..."
             placeholderTextColor="#FFFFFF66"
             value={search}
             onChangeText={(t) => { setSearch(t); setSelectedProduct(null); }}
+            numberOfLines={1}
+            multiline={false}
             style={styles.searchInput}
           />
           {search.length > 0 && (
@@ -1456,9 +1465,9 @@ export default function NewOrderScreen() {
 
         {/* ── Revising Order Banner ── */}
         {state.revisedFrom && (
-          <View style={[styles.revisingBanner, { backgroundColor: "#F9E21922", borderColor: "#b8860b" }]}>
-            <Feather name="repeat" size={14} color="#b8860b" />
-            <Text style={styles.revisingBannerText}>
+          <View style={[styles.revisingBanner, { backgroundColor: "#F9E21922", borderColor: colors.amberText }]}>
+            <Feather name="repeat" size={14} color={colors.amberText} />
+            <Text style={[styles.revisingBannerText, { color: colors.amberText }]}>
               Revising order from{" "}
               {new Date(state.revisedFrom.fromOrderDate).toLocaleDateString("en-PK", {
                 day: "2-digit",
@@ -1612,8 +1621,8 @@ export default function NewOrderScreen() {
             <Text
               style={styles.footerSaveDraftBtnText}
               numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={false}
             >
               Save Draft
             </Text>
@@ -1629,8 +1638,8 @@ export default function NewOrderScreen() {
             <Text
               style={styles.footerSmsBtnText}
               numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={false}
             >
               Preview SMS & Send
             </Text>
@@ -1741,8 +1750,22 @@ const styles = StyleSheet.create({
   whtPct: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#FFFFFFBB" },
 
   // Search bar
-  searchBox: { flexDirection: "row", alignItems: "center", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, gap: 8 },
-  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: "#fff" },
+  searchBox: {
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: "#fff",
+    paddingVertical: 0,
+    includeFontPadding: false,
+  },
 
   // Scroll / layout
   scrollView: { flex: 1 },

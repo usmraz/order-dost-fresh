@@ -1,4 +1,5 @@
-import { useAppData } from "@/context/AppDataContext";
+import {
+ useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
@@ -20,7 +21,11 @@ import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React,
+ { useEffect,
+ useMemo,
+ useRef,
+ useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -29,11 +34,10 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface ReviewRow {
@@ -353,7 +357,7 @@ export default function PhotoStockSheetScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity
             onPress={() => {
@@ -617,6 +621,9 @@ export default function PhotoStockSheetScreen() {
                             : colors.foreground,
                       },
                     ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    adjustsFontSizeToFit={false}
                   >
                     {tab.label}
                   </Text>
@@ -638,6 +645,8 @@ export default function PhotoStockSheetScreen() {
               onChangeText={setReviewSearch}
               placeholder="Search review rows..."
               placeholderTextColor={colors.mutedForeground}
+              numberOfLines={1}
+              multiline={false}
               style={[styles.searchInput, { color: colors.foreground }]}
             />
             {reviewSearch.length > 0 && (
@@ -988,24 +997,31 @@ const styles = StyleSheet.create({
   tabRow: { flexDirection: "row", gap: 8 },
   tabPill: {
     flex: 1,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
     borderRadius: 10,
     borderWidth: 1,
   },
-  tabText: { fontSize: 11, fontFamily: "Inter_700Bold" },
+  tabText: { fontSize: 14, fontFamily: "Inter_700Bold" },
   searchBox: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 42,
+    height: 48,
   },
-  searchInput: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium" },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    paddingVertical: 0,
+    includeFontPadding: false,
+  },
   reviewCard: { borderRadius: 12, padding: 12, gap: 8 },
   reviewRowTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   codeBadgeRow: { flexDirection: "row", alignItems: "center", gap: 8 },

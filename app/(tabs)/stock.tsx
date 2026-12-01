@@ -1,4 +1,5 @@
-import { CalendarPickerModal } from "@/components/CalendarPickerModal";
+import {
+ CalendarPickerModal } from "@/components/CalendarPickerModal";
 import { useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -12,18 +13,20 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { Href, router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { Href,
+ router } from "expo-router";
+import React,
+ { useMemo,
+ useState } from "react";
 import {
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 
 type StockTab = "active" | "history" | "audit";
 
@@ -141,7 +144,7 @@ export default function StockScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Purple Header */}
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <Text style={styles.headerTitle}>Stock Management</Text>
         <Text style={[styles.headerSub, { color: "#FFFFFFCC" }]}>
           {totalUnitsInStock} ctns in stock · {activeBatchCount} active{" "}
@@ -170,8 +173,15 @@ export default function StockScreen() {
             ]}
             activeOpacity={0.85}
           >
-            <Feather name="shopping-bag" size={15} color="#fff" />
-            <Text style={[styles.actionBtnText, { color: "#fff" }]}>Sales Entry</Text>
+            <Feather name="shopping-bag" size={14} color="#fff" />
+            <Text
+              style={[styles.actionBtnText, { color: "#fff" }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={false}
+            >
+              Sales Entry
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -185,8 +195,15 @@ export default function StockScreen() {
             ]}
             activeOpacity={0.85}
           >
-            <Feather name="edit-3" size={15} color="#fff" />
-            <Text style={[styles.actionBtnText, { color: "#fff" }]}>Manual Update</Text>
+            <Feather name="edit-3" size={14} color="#fff" />
+            <Text
+              style={[styles.actionBtnText, { color: "#fff" }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={false}
+            >
+              Manual Update
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -200,8 +217,15 @@ export default function StockScreen() {
             ]}
             activeOpacity={0.85}
           >
-            <Feather name="camera" size={15} color="#222" />
-            <Text style={[styles.actionBtnText, { color: "#222" }]}>Photo Sheet</Text>
+            <Feather name="camera" size={14} color="#222" />
+            <Text
+              style={[styles.actionBtnText, { color: "#222" }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={false}
+            >
+              Photo Sheet
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -216,8 +240,10 @@ export default function StockScreen() {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search by product name, code, or batch..."
+            placeholder="Search product, code or batch..."
             placeholderTextColor={colors.mutedForeground}
+            numberOfLines={1}
+            multiline={false}
             style={[styles.searchInput, { color: colors.foreground }]}
           />
           {search.length > 0 && (
@@ -258,6 +284,9 @@ export default function StockScreen() {
                     styles.tabText,
                     { color: active ? "#fff" : colors.foreground },
                   ]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  adjustsFontSizeToFit={false}
                 >
                   {tab.label}
                 </Text>
@@ -686,40 +715,48 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
   scrollContent: { padding: 14, gap: 12 },
-  actionsRow: { flexDirection: "row", gap: 8 },
+  actionsRow: { flexDirection: "row", gap: 10 },
   actionBtn: {
     flex: 1,
+    minHeight: 56,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
+    gap: 4,
     paddingVertical: 10,
     paddingHorizontal: 6,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
   },
-  actionBtnText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  actionBtnText: { fontSize: 11.5, fontFamily: "Inter_700Bold", flexShrink: 1 },
   searchBox: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 42,
+    height: 48,
   },
-  searchInput: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium" },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    paddingVertical: 0,
+    includeFontPadding: false,
+  },
   tabRow: { flexDirection: "row", gap: 8 },
   tabPill: {
     flex: 1,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
     borderRadius: 10,
     borderWidth: 1,
   },
-  tabText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  tabText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   emptyCard: {
     borderRadius: 14,
     borderWidth: 1,

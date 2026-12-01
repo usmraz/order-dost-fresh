@@ -1,21 +1,26 @@
-import { ArchivedOrder, isOrderSuperseded, useAppData } from "@/context/AppDataContext";
+import {
+ ArchivedOrder,
+ isOrderSuperseded,
+ useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { resolveProductGroupDescriptor } from "@/utils/orderReport";
 import { normalizeCode } from "@/utils/priceListPdf";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React,
+ { useMemo,
+ useState } from "react";
 import {
   FlatList,
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type DatePreset = "today" | "week" | "month" | "custom";
@@ -506,7 +511,7 @@ export default function OrderOutcomeReportScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />

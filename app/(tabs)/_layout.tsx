@@ -1,16 +1,40 @@
 import { Tabs } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MAX_FONT_SIZE_MULTIPLIER, Text } from "@/components/ScaledText";
 import { useTheme } from "@/context/ThemeContext";
+
+function M3TabIcon({
+  name,
+  color,
+  focused,
+  pillColor,
+}: {
+  name: React.ComponentProps<typeof Feather>["name"];
+  color: string;
+  focused: boolean;
+  pillColor: string;
+}) {
+  return (
+    <View
+      style={[
+        styles.iconPill,
+        focused && { backgroundColor: pillColor },
+      ]}
+    >
+      <Feather name={name} size={24} color={color} />
+    </View>
+  );
+}
 
 export default function TabLayout() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
-  const bottomPad = isWeb ? 24 : insets.bottom + 8;
-  const tabBarHeight = (isWeb ? 60 : 56) + bottomPad;
+  const bottomPad = isWeb ? 16 : insets.bottom;
+  const tabBarHeight = 60 + bottomPad;
 
   return (
     <Tabs
@@ -18,19 +42,27 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.tabActive,
         tabBarInactiveTintColor: colors.tabInactive,
         headerShown: false,
+        tabBarAllowFontScaling: true,
+        tabBarLabel: ({ color, children }) => (
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            adjustsFontSizeToFit={false}
+            style={[styles.tabLabel, { color }]}
+          >
+            {children}
+          </Text>
+        ),
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: colors.primary,
+          backgroundColor: colors.tabBarBg,
           borderTopWidth: 1,
-          borderTopColor: "#5E1F66",
+          borderTopColor: colors.tabBarBorder,
           elevation: 0,
           height: tabBarHeight,
           paddingBottom: bottomPad,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: {
-          fontSize: 10,
-          fontFamily: "Inter_600SemiBold",
+          paddingTop: 4,
         },
       }}
     >
@@ -38,28 +70,56 @@ export default function TabLayout() {
         name="welcome"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => <Feather name="home" size={21} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <M3TabIcon
+              name="home"
+              color={color}
+              focused={focused}
+              pillColor={colors.tabActivePill}
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="index"
         options={{
           title: "New Order",
-          tabBarIcon: ({ color }) => <Feather name="package" size={21} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <M3TabIcon
+              name="package"
+              color={color}
+              focused={focused}
+              pillColor={colors.tabActivePill}
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="sms"
         options={{
           title: "SMS",
-          tabBarIcon: ({ color }) => <Feather name="message-square" size={21} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <M3TabIcon
+              name="message-square"
+              color={color}
+              focused={focused}
+              pillColor={colors.tabActivePill}
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="stock"
         options={{
           title: "Stock",
-          tabBarIcon: ({ color }) => <Feather name="box" size={21} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <M3TabIcon
+              name="bar-chart-2"
+              color={color}
+              focused={focused}
+              pillColor={colors.tabActivePill}
+            />
+          ),
         }}
       />
       <Tabs.Screen
@@ -72,9 +132,31 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color }) => <Feather name="settings" size={21} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <M3TabIcon
+              name="settings"
+              color={color}
+              focused={focused}
+              pillColor={colors.tabActivePill}
+            />
+          ),
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  iconPill: {
+    width: 54,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    textAlign: "center",
+  },
+});

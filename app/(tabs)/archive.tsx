@@ -1,4 +1,5 @@
-import { Product } from "@/constants/defaultData";
+import {
+ Product } from "@/constants/defaultData";
 import {
   ArchivedOrder,
   DraftOrder,
@@ -6,15 +7,27 @@ import {
   resolveLatestOrderInChain,
   useAppData,
 } from "@/context/AppDataContext";
-import { DEFAULT_WHT_RATE, OrderItem, useOrder } from "@/context/OrderContext";
+import { DEFAULT_WHT_RATE,
+ OrderItem,
+ useOrder } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
-import { FlatList, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router,
+ useLocalSearchParams } from "expo-router";
+import React,
+ { useEffect,
+ useMemo,
+ useState } from "react";
+import { FlatList,
+ Platform,
+ StyleSheet,
+ TouchableOpacity,
+ View ,
+} from "react-native";
+import { Text } from "@/components/ScaledText";
 
 type ArchiveModeFilter = "All" | "Cash" | "ABS" | "Credit" | "BG";
 const MODE_FILTERS: ArchiveModeFilter[] = ["All", "Cash", "ABS", "Credit", "BG"];
@@ -248,7 +261,7 @@ export default function ArchiveScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerTopRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />
@@ -288,8 +301,11 @@ export default function ArchiveScreen() {
             <Text
               style={[
                 styles.tabPillText,
-                { color: activeTab === "sent" ? colors.primary : "#FFFFFF" },
+                { color: activeTab === "sent" ? "#7A2B83" : "#FFFFFF" },
               ]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={false}
             >
               Sent Orders
             </Text>
@@ -308,8 +324,11 @@ export default function ArchiveScreen() {
             <Text
               style={[
                 styles.tabPillText,
-                { color: activeTab === "drafts" ? colors.primary : "#FFFFFF" },
+                { color: activeTab === "drafts" ? "#7A2B83" : "#FFFFFF" },
               ]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={false}
             >
               Drafts
             </Text>
@@ -368,17 +387,17 @@ export default function ArchiveScreen() {
                       <View
                         style={[
                           styles.draftTag,
-                          { backgroundColor: "#F9E21928", borderColor: "#b8860b" },
+                          { backgroundColor: "#F9E21928", borderColor: colors.amberText },
                         ]}
                       >
-                        <Feather name="clock" size={11} color="#b8860b" />
-                        <Text style={styles.draftTagText}>Draft - Not Sent</Text>
+                        <Feather name="clock" size={11} color={colors.amberText} />
+                        <Text style={[styles.draftTagText, { color: colors.amberText }]}>Draft - Not Sent</Text>
                       </View>
                     </View>
 
                     <View style={styles.statsRow}>
                       <View style={styles.stat}>
-                        <Text style={[styles.statVal, { color: colors.primary }]}>
+                        <Text style={[styles.statVal, { color: colors.primaryText }]}>
                           {fmt(item.netTotal)}
                         </Text>
                         <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
@@ -396,7 +415,7 @@ export default function ArchiveScreen() {
                       </View>
                       <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
                       <View style={styles.stat}>
-                        <Text style={[styles.statVal, { color: colors.success }]}>
+                        <Text style={[styles.statVal, { color: colors.successText }]}>
                           -{fmt(item.totalDiscount)}
                         </Text>
                         <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
@@ -693,7 +712,7 @@ export default function ArchiveScreen() {
                     <View style={[styles.netTotalRow, { borderTopColor: colors.border }]}>
                       <Text style={[styles.netTotalLabel, { color: colors.foreground }]}>
                         Net Total:{" "}
-                        <Text style={[styles.netTotalVal, { color: colors.primary }]}>
+                        <Text style={[styles.netTotalVal, { color: colors.primaryText }]}>
                           {fmtRs(item.netTotal)}
                         </Text>
                       </Text>
@@ -741,14 +760,14 @@ export default function ArchiveScreen() {
                             style={[
                               styles.reviseBtn,
                               {
-                                backgroundColor: `${colors.primary}15`,
-                                borderColor: colors.primary,
+                                backgroundColor: `${colors.primaryText}18`,
+                                borderColor: colors.primaryText,
                               },
                             ]}
                             activeOpacity={0.8}
                           >
-                            <Feather name="refresh-cw" size={14} color={colors.primary} />
-                            <Text style={[styles.reviseBtnText, { color: colors.primary }]}>
+                            <Feather name="refresh-cw" size={14} color={colors.primaryText} />
+                            <Text style={[styles.reviseBtnText, { color: colors.primaryText }]}>
                               Revise & Resend
                             </Text>
                           </TouchableOpacity>
@@ -794,14 +813,14 @@ export default function ArchiveScreen() {
                           style={[
                             styles.regenerateBtn,
                             {
-                              backgroundColor: `${colors.success}18`,
-                              borderColor: colors.success,
+                              backgroundColor: `${colors.successText}1A`,
+                              borderColor: colors.successText,
                             },
                           ]}
                           activeOpacity={0.8}
                         >
-                          <Feather name="copy" size={14} color={colors.success} />
-                          <Text style={[styles.regenerateBtnText, { color: colors.success }]}>
+                          <Feather name="copy" size={14} color={colors.successText} />
+                          <Text style={[styles.regenerateBtnText, { color: colors.successText }]}>
                             Regenerate Order
                           </Text>
                         </TouchableOpacity>
@@ -841,11 +860,13 @@ const styles = StyleSheet.create({
   tabBar: { flexDirection: "row", gap: 8, marginTop: 12 },
   tabPill: {
     flex: 1,
+    height: 48,
     alignItems: "center",
-    paddingVertical: 8,
+    justifyContent: "center",
+    paddingHorizontal: 8,
     borderRadius: 10,
   },
-  tabPillText: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  tabPillText: { fontSize: 14, fontFamily: "Inter_700Bold" },
   draftTag: {
     flexDirection: "row",
     alignItems: "center",

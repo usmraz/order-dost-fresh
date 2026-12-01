@@ -1,19 +1,25 @@
-import { MonthYearFilterCard } from "@/components/MonthYearFilterCard";
-import { CATEGORIES, Category } from "@/constants/defaultData";
-import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
+import {
+ MonthYearFilterCard } from "@/components/MonthYearFilterCard";
+import { CATEGORIES,
+ Category } from "@/constants/defaultData";
+import { isOrderSuperseded,
+ useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
-import { fmtRs, REPORT_MONTH_NAMES } from "@/utils/orderReport";
+import { fmtRs,
+ REPORT_MONTH_NAMES } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React,
+ { useMemo,
+ useState } from "react";
 import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const CATEGORY_COLORS: Record<Category, string> = {
@@ -91,7 +97,7 @@ export default function PurchasesByCategoryScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: "#7A2B83", paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Feather name="arrow-left" size={20} color="#fff" />

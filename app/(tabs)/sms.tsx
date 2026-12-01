@@ -1,4 +1,7 @@
-import { ArchivedOrder, computeCreditDueDateYMD, useAppData } from "@/context/AppDataContext";
+import {
+ ArchivedOrder,
+ computeCreditDueDateYMD,
+ useAppData } from "@/context/AppDataContext";
 import {
   calculateItemTotal,
   calculateOrderTotal,
@@ -12,7 +15,9 @@ import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import React, { useMemo, useState } from "react";
+import React,
+ { useMemo,
+ useState } from "react";
 import {
   Linking,
   Modal,
@@ -20,11 +25,10 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text, TextInput } from "@/components/ScaledText";
 
 function fmt(n: number) {
   return `₨ ${Math.round(n).toLocaleString("en-PK")}`;
@@ -382,7 +386,7 @@ export default function SMSScreen() {
   if (state.items.length === 0) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+        <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
           <Text style={styles.headerTitle}>Send SMS</Text>
         </View>
         <View style={styles.empty}>
@@ -396,7 +400,7 @@ export default function SMSScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.primary, paddingTop: headerTopPad }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.headerTitle}>Send SMS</Text>

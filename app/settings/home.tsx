@@ -1,4 +1,5 @@
-import { useTheme } from "@/context/ThemeContext";
+import {
+ useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import {
   getDefaultHomeSectionPreferences,
@@ -16,7 +17,12 @@ import {
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React,
+ { useCallback,
+ useEffect,
+ useMemo,
+ useRef,
+ useState } from "react";
 import {
   Animated,
   PanResponder,
@@ -25,10 +31,10 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface RowLayout {
@@ -309,7 +315,7 @@ export default function HomeScreenSettings() {
       <View
         style={[
           styles.header,
-          { backgroundColor: colors.primary, paddingTop: headerTopPad },
+          { backgroundColor: colors.headerBg, paddingTop: headerTopPad },
         ]}
       >
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -344,10 +350,10 @@ export default function HomeScreenSettings() {
             <View
               style={[
                 styles.countBadge,
-                { backgroundColor: `${colors.primary}18` },
+                { backgroundColor: `${colors.primaryText}20` },
               ]}
             >
-              <Text style={[styles.countBadgeText, { color: colors.primary }]}>
+              <Text style={[styles.countBadgeText, { color: colors.primaryText }]}>
                 {enabledCount}/{HOME_SECTIONS.length} ON
               </Text>
             </View>
@@ -461,10 +467,10 @@ export default function HomeScreenSettings() {
                       style={[
                         styles.arrowBtn,
                         {
-                          borderColor: isFirst ? colors.border : `${colors.primary}45`,
+                          borderColor: isFirst ? colors.border : `${colors.primaryText}50`,
                           backgroundColor: isFirst
                             ? "transparent"
-                            : `${colors.primary}12`,
+                            : `${colors.primaryText}1A`,
                           opacity: isFirst ? 0.38 : 1,
                         },
                       ]}
@@ -472,7 +478,7 @@ export default function HomeScreenSettings() {
                       <Feather
                         name="chevron-up"
                         size={18}
-                        color={isFirst ? colors.mutedForeground : colors.primary}
+                        color={isFirst ? colors.mutedForeground : colors.primaryText}
                       />
                     </TouchableOpacity>
 
@@ -484,10 +490,10 @@ export default function HomeScreenSettings() {
                       style={[
                         styles.arrowBtn,
                         {
-                          borderColor: isLast ? colors.border : `${colors.primary}45`,
+                          borderColor: isLast ? colors.border : `${colors.primaryText}50`,
                           backgroundColor: isLast
                             ? "transparent"
-                            : `${colors.primary}12`,
+                            : `${colors.primaryText}1A`,
                           opacity: isLast ? 0.38 : 1,
                         },
                       ]}
@@ -495,7 +501,7 @@ export default function HomeScreenSettings() {
                       <Feather
                         name="chevron-down"
                         size={18}
-                        color={isLast ? colors.mutedForeground : colors.primary}
+                        color={isLast ? colors.mutedForeground : colors.primaryText}
                       />
                     </TouchableOpacity>
 
