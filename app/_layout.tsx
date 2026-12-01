@@ -156,14 +156,14 @@ function RootLayoutNav({
   );
 }
 
-function ThemedAppShell({ licenseStatus }: { licenseStatus: LicenseStatus }) {
+function ThemedAppShell({ licenseStatus, onCheckAgain }: { licenseStatus: LicenseStatus; onCheckAgain: () => Promise<LicenseStatus | null> }) {
   const { colors } = useTheme();
   return (
     <>
       <StatusBar style="light" backgroundColor={colors.headerBg} />
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.headerBg }} edges={["top", "left", "right"]}>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
-          <RootLayoutNav licenseStatus={licenseStatus} onCheckAgain={handleTrialCheckAgain} />
+          <RootLayoutNav licenseStatus={licenseStatus} onCheckAgain={onCheckAgain} />
         </GestureHandlerRootView>
       </SafeAreaView>
     </>
@@ -482,7 +482,7 @@ export default function RootLayout() {
             <StockProvider>
               <ThemeProvider>
                 <OrderProvider>
-                  <ThemedAppShell licenseStatus={licenseStatus} />
+                  <ThemedAppShell licenseStatus={licenseStatus} onCheckAgain={handleTrialCheckAgain} />
                 </OrderProvider>
               </ThemeProvider>
             </StockProvider>
