@@ -99,8 +99,13 @@ export default function ArchiveScreen() {
   const filterSummaryText = useMemo(() => {
     let totalAmount = 0;
     let unpaidAmount = 0;
+    let count = 0;
 
+    // Superseded orders remain visible in the archive for history, but must not
+    // be counted alongside their replacement in active order totals.
     for (const order of filteredOrders) {
+      if (isOrderSuperseded(order, data.orders)) continue;
+      count += 1;
       const amount = order.finalAmount ?? order.netTotal;
       totalAmount += amount;
       if (order.paymentMode === "Credit" && order.creditStatus !== "Paid") {
@@ -108,7 +113,6 @@ export default function ArchiveScreen() {
       }
     }
 
-    const count = filteredOrders.length;
     if (modeFilter === "All") {
       return `Total Orders: ${count} - Total Amount: ${fmtRs(totalAmount)}`;
     }
@@ -116,7 +120,7 @@ export default function ArchiveScreen() {
       return `Total Credit Orders: ${count} - Total Amount: ${fmtRs(totalAmount)} - Unpaid: ${fmtRs(unpaidAmount)}`;
     }
     return `Total ${modeFilter} Orders: ${count} - Total Amount: ${fmtRs(totalAmount)}`;
-  }, [filteredOrders, modeFilter]);
+  }, [filteredOrders, modeFilter, data.orders]);
 
   const handleDelete = (id: string) => {
     confirmAction(
