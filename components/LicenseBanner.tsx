@@ -8,7 +8,7 @@ interface Props {
   type: "trial" | "offline";
   daysLeft?: number;
   graceDaysLeft?: number;
-  onCheckAgain?: () => Promise<{ errorDetail?: string } | undefined>;
+  onCheckAgain?: () => Promise<{ errorDetail?: string } | null | undefined>;
 }
 
 export function LicenseBanner({ type, daysLeft, graceDaysLeft, onCheckAgain }: Props) {
