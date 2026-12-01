@@ -56,7 +56,13 @@ if (Platform.OS === "web" && typeof window !== "undefined") {
   });
 }
 
-function RootLayoutNav({ licenseStatus }: { licenseStatus: LicenseStatus }) {
+function RootLayoutNav({
+  licenseStatus,
+  onCheckAgain,
+}: {
+  licenseStatus: LicenseStatus;
+  onCheckAgain: () => Promise<LicenseStatus | null>;
+}) {
   const { data } = useAppData();
   const rootNavState = useRootNavigationState();
   const handledNotifIdRef = useRef<string | null>(null);
@@ -123,7 +129,7 @@ function RootLayoutNav({ licenseStatus }: { licenseStatus: LicenseStatus }) {
   return (
     <>
       {licenseStatus.type === "trial" ? (
-        <LicenseBanner type="trial" daysLeft={licenseStatus.daysLeft} />
+        <LicenseBanner type="trial" daysLeft={licenseStatus.daysLeft} onCheckAgain={onCheckAgain} />
       ) : licenseStatus.type === "active" && licenseStatus.inOfflineGrace ? (
         <LicenseBanner type="offline" graceDaysLeft={licenseStatus.graceDaysLeft} />
       ) : null}
@@ -157,7 +163,7 @@ function ThemedAppShell({ licenseStatus }: { licenseStatus: LicenseStatus }) {
       <StatusBar style="light" backgroundColor={colors.headerBg} />
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.headerBg }} edges={["top", "left", "right"]}>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
-          <RootLayoutNav licenseStatus={licenseStatus} />
+          <RootLayoutNav licenseStatus={licenseStatus} onCheckAgain={handleTrialCheckAgain} />
         </GestureHandlerRootView>
       </SafeAreaView>
     </>
@@ -403,6 +409,29 @@ export default function RootLayout() {
     try {
       const result = await forceRecheck();
       setLicenseStatus(result);
+    } finally {
+      retryInFlightRef.current = false;
+    }
+  };
+
+  const handleTrialCheckAgain = async (): Promise<LicenseStatus | null> => {
+    // Reuse the shared in-flight guard used by startup, reconnect, and periodic sync.
+    if (retryInFlightRef.current || !deviceId) return null;
+    retryInFlightRef.current = true;
+    lastSyncAttemptRef.current = Date.now();
+    try {
+      const result = await refreshLicenseInBackground(deviceId);
+      if (isMountedRef.current) {
+        if (
+          result.status === "approved" &&
+          !result.needsServerRegistration &&
+          !result.inOfflineGrace
+        ) {
+          retryCountRef.current = 0;
+        }
+        setLicenseStatus(result);
+      }
+      return result;
     } finally {
       retryInFlightRef.current = false;
     }
