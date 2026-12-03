@@ -221,6 +221,12 @@ export default function SettingsScreen() {
             subtitle="History & 1-tap revert for orders, stock & payments"
             onPress={() => router.push("/activity-log")}
           />
+          <MenuItem
+            icon="shield"
+            label="Activation & Status"
+            subtitle="License details, device ID & admin contact"
+            onPress={() => router.push("/activation-status")}
+          />
         </View>
 
         {/* About */}

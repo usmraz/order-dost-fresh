@@ -23,6 +23,7 @@ import { LicenseLock } from "@/components/LicenseLock";
 import { UndoToast } from "@/components/UndoToast";
 import { ActivityLogProvider } from "@/context/ActivityLogContext";
 import { AppDataProvider, useAppData } from "@/context/AppDataContext";
+import { LicenseProvider } from "@/context/LicenseContext";
 import { OrderProvider } from "@/context/OrderContext";
 import { SalesTargetProvider } from "@/context/SalesTargetContext";
 import { StockProvider } from "@/context/StockContext";
@@ -159,6 +160,7 @@ function RootLayoutNav({
         <Stack.Screen name="sales-target" options={{ headerShown: false }} />
         <Stack.Screen name="target-achievement-report" options={{ headerShown: false }} />
         <Stack.Screen name="activity-log" options={{ headerShown: false }} />
+        <Stack.Screen name="activation-status" options={{ headerShown: false }} />
       </Stack>
     </>
   );
@@ -491,6 +493,8 @@ export default function RootLayout() {
             code={licenseStatus.code}
             reason={licenseStatus.reason}
             errorDetail={licenseStatus.errorDetail}
+            verifiedAtMs={licenseStatus.verifiedAtMs}
+            graceDaysLeft={licenseStatus.graceDaysLeft}
             onRetry={handleRetry}
           />
         </SafeAreaView>
@@ -509,7 +513,16 @@ export default function RootLayout() {
                 <ThemeProvider>
                   <OrderProvider>
                     <ActivityLogProvider>
-                      <ThemedAppShell licenseStatus={licenseStatus} onCheckAgain={handleTrialCheckAgain} />
+                      <LicenseProvider
+                        deviceId={deviceId}
+                        licenseStatus={licenseStatus}
+                        checkAgain={handleTrialCheckAgain}
+                      >
+                        <ThemedAppShell
+                          licenseStatus={licenseStatus}
+                          onCheckAgain={handleTrialCheckAgain}
+                        />
+                      </LicenseProvider>
                     </ActivityLogProvider>
                   </OrderProvider>
                 </ThemeProvider>

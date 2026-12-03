@@ -1,20 +1,27 @@
+import { AdminContactCard } from "@/components/AdminContactCard";
+import { Text } from "@/components/ScaledText";
+import type { LicenseCode } from "@/utils/license";
+import { exportStoredDataBackup } from "@/utils/lockedBackup";
+import { formatDateTime } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from "react-native";
-import { Text } from "@/components/ScaledText";
-import type { LicenseCode } from "@/utils/license";
 
 interface Props {
   deviceId: string;
   code?: LicenseCode;
   reason?: string;
   errorDetail?: string;
+  verifiedAtMs?: number;
+  graceDaysLeft?: number;
   onRetry: () => Promise<void>;
 }
 
@@ -78,19 +85,31 @@ function getLockDisplay(
   }
 }
 
-export function LicenseLock({ deviceId, code, reason, errorDetail, onRetry }: Props) {
+export function LicenseLock({
+  deviceId,
+  code,
+  reason,
+  errorDetail,
+  verifiedAtMs,
+  graceDaysLeft,
+  onRetry,
+}: Props) {
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
 
   const display = getLockDisplay(code, reason);
 
   const handleCopy = async () => {
+    Haptics.selectionAsync();
     await Clipboard.setStringAsync(deviceId);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleRetry = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setRetrying(true);
     try {
       await onRetry();
@@ -99,10 +118,41 @@ export function LicenseLock({ deviceId, code, reason, errorDetail, onRetry }: Pr
     }
   };
 
+  const handleBackupData = async () => {
+    if (backingUp) return;
+    Haptics.selectionAsync();
+    setBackingUp(true);
+    setBackupMessage("");
+    try {
+      const result = await exportStoredDataBackup();
+      setBackupMessage(result.message);
+    } catch {
+      setBackupMessage("Could not create backup. Please try again.");
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
+  const lastVerifiedText =
+    typeof verifiedAtMs === "number"
+      ? formatDateTime(new Date(verifiedAtMs).toISOString())
+      : "Not verified online yet";
+
+  const graceLeftText =
+    code === "grace_exhausted"
+      ? "0 days remaining (Expired)"
+      : typeof graceDaysLeft === "number"
+        ? `${graceDaysLeft} day${graceDaysLeft === 1 ? "" : "s"} remaining`
+        : null;
+
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
       <View style={styles.iconCircle}>
-        <Feather name="lock" size={40} color="#ef4444" />
+        <Feather name="lock" size={38} color="#ef4444" />
       </View>
 
       <Text style={styles.title}>{display.title}</Text>
@@ -117,8 +167,25 @@ export function LicenseLock({ deviceId, code, reason, errorDetail, onRetry }: Pr
         <Text style={styles.errorDetail}>Last check: {errorDetail}</Text>
       ) : null}
 
+      {/* License Verification Meta (Last Verified + Offline Grace Left) */}
+      <View style={styles.metaCard}>
+        <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>Last Verified Online</Text>
+          <Text style={styles.metaValue}>{lastVerifiedText}</Text>
+        </View>
+        {graceLeftText !== null ? (
+          <View style={[styles.metaRow, styles.metaRowBorder]}>
+            <Text style={styles.metaLabel}>Offline Grace Left</Text>
+            <Text style={[styles.metaValue, { color: "#FFB800" }]}>
+              {graceLeftText}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Device ID + Copy */}
       <View style={styles.deviceBox}>
-        <Text style={styles.deviceLabel}>Your Device ID</Text>
+        <Text style={styles.deviceLabel}>YOUR DEVICE ID</Text>
         <Text style={styles.deviceId} selectable>
           {deviceId}
         </Text>
@@ -126,67 +193,93 @@ export function LicenseLock({ deviceId, code, reason, errorDetail, onRetry }: Pr
           <Feather
             name={copied ? "check" : "copy"}
             size={14}
-            color={copied ? "#4f7942" : "#9ca3af"}
+            color={copied ? "#10B981" : "#94A3B8"}
           />
-          <Text style={[styles.copyText, { color: copied ? "#4f7942" : "#9ca3af" }]}>
+          <Text style={[styles.copyText, { color: copied ? "#10B981" : "#E2E8F0" }]}>
             {copied ? "Copied!" : "Copy ID"}
           </Text>
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity
-        onPress={handleRetry}
-        style={styles.retryBtn}
-        activeOpacity={0.8}
-        disabled={retrying}
-      >
-        {retrying ? (
-          <ActivityIndicator size="small" color="#fff" />
-        ) : (
-          <>
-            <Feather name="refresh-cw" size={15} color="#fff" />
-            <Text style={styles.retryText}>Check Again</Text>
-          </>
-        )}
-      </TouchableOpacity>
+      {/* Primary Check Again + Backup Actions */}
+      <View style={styles.actionsRow}>
+        <TouchableOpacity
+          onPress={handleRetry}
+          style={styles.retryBtn}
+          activeOpacity={0.85}
+          disabled={retrying}
+        >
+          {retrying ? (
+            <ActivityIndicator size="small" color="#0B1120" />
+          ) : (
+            <>
+              <Feather name="refresh-cw" size={15} color="#0B1120" />
+              <Text style={styles.retryText}>Check Again</Text>
+            </>
+          )}
+        </TouchableOpacity>
 
-      <Text style={styles.contact}>
-        WhatsApp / Call: Share your Device ID above with Naya Sawera
-      </Text>
-    </View>
+        <TouchableOpacity
+          onPress={handleBackupData}
+          style={styles.backupBtn}
+          activeOpacity={0.85}
+          disabled={backingUp}
+        >
+          {backingUp ? (
+            <ActivityIndicator size="small" color="#E2E8F0" />
+          ) : (
+            <>
+              <Feather name="download" size={15} color="#E2E8F0" />
+              <Text style={styles.backupText}>Backup Data</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {backupMessage ? <Text style={styles.backupNote}>{backupMessage}</Text> : null}
+
+      {/* Admin Contact Card */}
+      <AdminContactCard deviceId={deviceId} isDark />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  scroll: {
     flex: 1,
-    backgroundColor: "#0f172a",
+    backgroundColor: "#101522",
+  },
+  container: {
+    flexGrow: 1,
+    backgroundColor: "#101522",
     alignItems: "center",
     justifyContent: "center",
-    padding: 32,
-    gap: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 28,
+    gap: 14,
   },
   iconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: "#1e293b",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "#212838",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 8,
   },
   title: {
-    fontSize: 24,
+    fontSize: 23,
     fontFamily: "Inter_700Bold",
-    color: "#f1f5f9",
+    color: "#FFFFFF",
     textAlign: "center",
   },
   message: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: "Inter_400Regular",
-    color: "#94a3b8",
+    color: "#94A3B8",
     textAlign: "center",
-    lineHeight: 22,
+    lineHeight: 20,
   },
   reasonBox: {
     flexDirection: "row",
@@ -199,11 +292,12 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 8,
+    width: "100%",
   },
   reason: {
     fontSize: 13,
     fontFamily: "Inter_600SemiBold",
-    color: "#ef4444",
+    color: "#F87171",
     textAlign: "center",
     flexShrink: 1,
   },
@@ -212,61 +306,116 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     color: "#cbd5e1",
     textAlign: "center",
-    marginTop: -10,
+    marginTop: -6,
+  },
+  metaCard: {
+    width: "100%",
+    backgroundColor: "#212838",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+  },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    gap: 8,
+  },
+  metaRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.08)",
+  },
+  metaLabel: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+    color: "#94A3B8",
+  },
+  metaValue: {
+    fontSize: 12.5,
+    fontFamily: "Inter_700Bold",
+    color: "#E2E8F0",
+    fontVariant: ["tabular-nums"],
   },
   deviceBox: {
-    backgroundColor: "#1e293b",
+    backgroundColor: "#212838",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
     borderRadius: 14,
-    padding: 16,
+    padding: 14,
     width: "100%",
-    gap: 8,
+    gap: 6,
     alignItems: "center",
-    marginTop: 4,
   },
   deviceLabel: {
     fontSize: 11,
-    fontFamily: "Inter_600SemiBold",
-    color: "#64748b",
+    fontFamily: "Inter_700Bold",
+    color: "#94A3B8",
     letterSpacing: 1,
   },
   deviceId: {
     fontSize: 13,
-    fontFamily: "Inter_500Medium",
-    color: "#e2e8f0",
+    fontFamily: "Inter_600SemiBold",
+    color: "#FFFFFF",
     textAlign: "center",
+    fontVariant: ["tabular-nums"],
   },
   copyBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginTop: 4,
+    marginTop: 2,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
   },
   copyText: {
     fontSize: 13,
     fontFamily: "Inter_600SemiBold",
   },
+  actionsRow: {
+    flexDirection: "row",
+    gap: 10,
+    width: "100%",
+  },
   retryBtn: {
+    flex: 1,
+    height: 48,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: "#3b82f6",
-    paddingHorizontal: 24,
-    paddingVertical: 13,
-    borderRadius: 12,
-    marginTop: 4,
-    minWidth: 160,
     justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#FF7A00",
+    borderRadius: 14,
+    paddingHorizontal: 14,
   },
   retryText: {
-    color: "#fff",
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
+    color: "#0B1120",
+    fontSize: 14.5,
+    fontFamily: "Inter_700Bold",
   },
-  contact: {
+  backupBtn: {
+    flex: 1,
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#252D3F",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.14)",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+  },
+  backupText: {
+    color: "#E2E8F0",
+    fontSize: 14.5,
+    fontFamily: "Inter_700Bold",
+  },
+  backupNote: {
     fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    color: "#475569",
+    fontFamily: "Inter_500Medium",
+    color: "#10B981",
     textAlign: "center",
-    lineHeight: 18,
   },
 });
