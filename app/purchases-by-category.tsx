@@ -67,7 +67,7 @@ export default function PurchasesByCategoryScreen() {
       for (const item of order.items) {
         if (!item.category || !(item.category in totals)) continue;
 
-        totals[item.category] += item.netValue;
+        totals[item.category] += item.finalValue ?? item.netValue;
         itemCounts[item.category] += 1;
         totalItemCount += 1;
         includedOrderIds.add(order.id);

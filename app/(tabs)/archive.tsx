@@ -12,8 +12,10 @@ import {
   useAppData,
 } from "@/context/AppDataContext";
 import { DEFAULT_WHT_RATE, OrderItem, useOrder } from "@/context/OrderContext";
+import { useTaxRates } from "@/context/TaxRatesContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import { round2 } from "@/utils/taxRates";
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
@@ -25,12 +27,21 @@ import { Text } from "@/components/ScaledText";
 type ArchiveModeFilter = "All" | "Cash" | "ABS" | "Credit" | "BG";
 const MODE_FILTERS: ArchiveModeFilter[] = ["All", "Cash", "ABS", "Credit", "BG"];
 
+function formatPkNum(n: number): string {
+  const clean = round2(n);
+  const isWhole = Math.abs(clean - Math.round(clean)) < 0.005;
+  return clean.toLocaleString("en-PK", {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 function fmt(n: number) {
-  return `₨ ${Math.round(n).toLocaleString("en-PK")}`;
+  return `₨ ${formatPkNum(n)}`;
 }
 
 function fmtRs(n: number) {
-  return `Rs ${Math.round(n).toLocaleString("en-PK")}`;
+  return `Rs ${formatPkNum(n)}`;
 }
 
 function formatDate(iso: string) {
@@ -63,6 +74,7 @@ export default function ArchiveScreen() {
   const { colors, isDark } = useTheme();
   const { data, drafts, deleteOrder, markOrderRevised, deleteDraft } = useAppData();
   const { state, loadOrderForRevision, loadDraft, setActiveDraftId } = useOrder();
+  const { rates: activeTaxRates } = useTaxRates();
   const { recordActivity } = useActivityLog();
   const tabBarHeight = useBottomTabBarHeight();
   const [activeTab, setActiveTab] = useState<"sent" | "drafts">(
@@ -211,6 +223,8 @@ export default function ArchiveScreen() {
       cashType: order.paymentMode === "ABS" ? "ABS" : order.cashType,
       selectedAbsPolicyId: order.absPolicyId ?? null,
       whtRate: order.whtRate ?? DEFAULT_WHT_RATE,
+      salesTaxRate: order.salesTaxRate ?? 0,
+      furtherTaxRate: order.furtherTaxRate ?? 0,
       revisedFrom: {
         fromOrderId: order.id,
         fromOrderDate: order.date,
@@ -240,13 +254,15 @@ export default function ArchiveScreen() {
       activeDraftId: state.activeDraftId,
     };
 
-    // Load as a brand-new fresh order (revisedFrom = null, old order stays untouched)
+    // Load as a brand-new fresh order using current Tax Rates Setup (revisedFrom = null, old order stays untouched)
     loadDraft({
       items: cartItems,
       paymentMode: targetOrder.paymentMode === "ABS" ? "Cash" : targetOrder.paymentMode,
       cashType: targetOrder.paymentMode === "ABS" ? "ABS" : targetOrder.cashType,
       selectedAbsPolicyId: targetOrder.absPolicyId ?? null,
-      whtRate: targetOrder.whtRate ?? DEFAULT_WHT_RATE,
+      whtRate: activeTaxRates.whtRate,
+      salesTaxRate: activeTaxRates.salesTaxRate,
+      furtherTaxRate: activeTaxRates.furtherTaxRate,
       revisedFrom: null,
       activeDraftId: null,
     });
@@ -284,6 +300,8 @@ export default function ArchiveScreen() {
       cashType: draft.cashType,
       selectedAbsPolicyId: draft.selectedAbsPolicyId,
       whtRate: draft.whtRate ?? DEFAULT_WHT_RATE,
+      salesTaxRate: draft.salesTaxRate,
+      furtherTaxRate: draft.furtherTaxRate,
       revisedFrom: draft.revisedFrom ?? null,
       activeDraftId: draft.id,
     });
@@ -771,12 +789,12 @@ export default function ArchiveScreen() {
                       )}
                     </View>
 
-                    {/* Bottom: Net Total ONLY (Big, Bold) */}
+                    {/* Bottom: Final Amount (Big, Bold) */}
                     <View style={[styles.netTotalRow, { borderTopColor: colors.border }]}>
                       <Text style={[styles.netTotalLabel, { color: colors.foreground }]}>
-                        Net Total:{" "}
+                        Final Amount:{" "}
                         <Text style={[styles.netTotalVal, { color: colors.primaryText }]}>
-                          {fmtRs(item.netTotal)}
+                          {fmtRs(item.finalAmount ?? item.netTotal)}
                         </Text>
                       </Text>
                     </View>

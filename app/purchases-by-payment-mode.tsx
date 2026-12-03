@@ -71,7 +71,7 @@ export default function PurchasesByPaymentModeScreen() {
             ? "ABS"
             : item.paymentMode;
 
-        totals[bucketKey] += item.netValue;
+        totals[bucketKey] += item.finalValue ?? item.netValue;
         itemCounts[bucketKey] += 1;
         totalItemCount += 1;
         includedOrderIds.add(order.id);

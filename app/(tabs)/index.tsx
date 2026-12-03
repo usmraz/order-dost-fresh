@@ -12,8 +12,17 @@ import {
   PaymentMode,
   useOrder,
 } from "@/context/OrderContext";
+import { useTaxRates } from "@/context/TaxRatesContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import {
+  calculateTaxBreakdown,
+  DEFAULT_FURTHER_TAX_RATE,
+  DEFAULT_SALES_TAX_RATE,
+  formatTaxRateValue,
+  getProductTaxType,
+  round2,
+} from "@/utils/taxRates";
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
@@ -33,12 +42,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const PAYMENT_MODES = ["Cash", "BG", "Credit"] as const;
 
+function formatPkNum(n: number): string {
+  const clean = round2(n);
+  const isWhole = Math.abs(clean - Math.round(clean)) < 0.005;
+  return clean.toLocaleString("en-PK", {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 function fmt(n: number) {
-  return `₨ ${Math.round(n).toLocaleString("en-PK")}`;
+  return `₨ ${formatPkNum(n)}`;
 }
 
 function fmtRs(n: number) {
-  return `Rs ${Math.round(n).toLocaleString("en-PK")}`;
+  return `Rs ${formatPkNum(n)}`;
 }
 
 // ── Inline Add/Edit Card ──────────────────────────────────────────────────────
@@ -138,9 +156,22 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
 
   const totalDiscountRate = baseRate + absRate;
   const grossValue = cartonListPrice * qty;
-  const netValue = grossValue * (1 - totalDiscountRate / 100);
-  const whtAmount = (netValue * state.whtRate) / 100;
-  const finalValue = netValue + whtAmount;
+  const baseDiscountVal = (grossValue * baseRate) / 100;
+  const absDiscountVal = (grossValue * absRate) / 100;
+  const netValue = grossValue - baseDiscountVal - absDiscountVal;
+  const { rates: activeTaxRates } = useTaxRates();
+  const productTaxType = getProductTaxType(product);
+  const stRate = state.salesTaxRate ?? activeTaxRates.salesTaxRate;
+  const ftRate = state.furtherTaxRate ?? activeTaxRates.furtherTaxRate;
+  const itemTax = calculateTaxBreakdown(netValue, productTaxType, {
+    whtRate: state.whtRate,
+    salesTaxRate: stRate,
+    furtherTaxRate: ftRate,
+  });
+  const salesTaxAmount = itemTax.salesTaxAmount;
+  const furtherTaxAmount = itemTax.furtherTaxAmount;
+  const whtAmount = itemTax.whtAmount;
+  const finalValue = itemTax.finalAmount;
 
   const handleConfirm = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -307,8 +338,42 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
       {/* Totals preview */}
       <View style={[styles.addCardTotals, { backgroundColor: colors.background, borderColor: colors.border }]}>
         <View style={styles.addCardTotalRow}>
-          <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>Net Value</Text>
+          <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>Subtotal</Text>
+          <Text style={[styles.addCardTotalVal, { color: colors.foreground }]}>{fmt(grossValue)}</Text>
+        </View>
+        <View style={styles.addCardTotalRow}>
+          <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>Discount ({baseRate}%)</Text>
+          <Text style={[styles.addCardTotalVal, { color: colors.success }]}>-{fmt(baseDiscountVal)}</Text>
+        </View>
+        {absDiscountVal > 0 && (
+          <View style={styles.addCardTotalRow}>
+            <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>ABS ({absRate}%)</Text>
+            <Text style={[styles.addCardTotalVal, { color: colors.amberText }]}>-{fmt(absDiscountVal)}</Text>
+          </View>
+        )}
+        <View style={styles.addCardTotalRow}>
+          <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>After Discount</Text>
           <Text style={[styles.addCardTotalVal, { color: colors.foreground }]}>{fmt(netValue)}</Text>
+        </View>
+        <View style={styles.addCardTotalRow}>
+          <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>
+            {productTaxType === "Taxable"
+              ? `Sales Tax (${formatTaxRateValue(stRate)}%)`
+              : "Sales Tax (Exempt)"}
+          </Text>
+          <Text style={[styles.addCardTotalVal, { color: colors.mutedForeground }]}>
+            {productTaxType === "Taxable" ? `+${fmt(salesTaxAmount)}` : "₨ 0"}
+          </Text>
+        </View>
+        <View style={styles.addCardTotalRow}>
+          <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>
+            {productTaxType === "Taxable"
+              ? `Further Tax (${formatTaxRateValue(ftRate)}%)`
+              : "Further Tax (Exempt)"}
+          </Text>
+          <Text style={[styles.addCardTotalVal, { color: colors.mutedForeground }]}>
+            {productTaxType === "Taxable" ? `+${fmt(furtherTaxAmount)}` : "₨ 0"}
+          </Text>
         </View>
         <View style={styles.addCardTotalRow}>
           <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>WHT ({state.whtRate}%)</Text>
@@ -399,11 +464,22 @@ function OrderItemCard({
     [activePolicies, item.product.code, effectiveMode]
   );
 
-  const { discountRate, netValue } = calculateItemTotal(
+  const {
+    grossValue,
+    baseDiscount,
+    absDiscount,
+    discountRate,
+    netValue,
+    taxType,
+    salesTaxAmount,
+    furtherTaxAmount,
+    whtAmount,
+    finalValue,
+  } = calculateItemTotal(
     item, state, data.categoryDiscounts, data.absPolicies, getEffectiveABSDiscount
   );
-  const whtAmount = (netValue * state.whtRate) / 100;
-  const finalValue = netValue + whtAmount;
+  const stRate = state.salesTaxRate ?? DEFAULT_SALES_TAX_RATE;
+  const ftRate = state.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE;
 
   const selectedPolicy = item.absPolicyId
     ? eligiblePolicies.find((p) => p.id === item.absPolicyId) ?? null
@@ -923,6 +999,58 @@ function OrderItemCard({
             </View>
           </View>
 
+          {/* Tax Breakdown */}
+          <View style={[styles.addCardTotals, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <View style={styles.addCardTotalRow}>
+              <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>Subtotal</Text>
+              <Text style={[styles.addCardTotalVal, { color: colors.foreground }]}>{fmt(grossValue)}</Text>
+            </View>
+            <View style={styles.addCardTotalRow}>
+              <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>Discount</Text>
+              <Text style={[styles.addCardTotalVal, { color: colors.success }]}>-{fmt(baseDiscount)}</Text>
+            </View>
+            {absDiscount > 0 && (
+              <View style={styles.addCardTotalRow}>
+                <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>ABS</Text>
+                <Text style={[styles.addCardTotalVal, { color: colors.amberText }]}>-{fmt(absDiscount)}</Text>
+              </View>
+            )}
+            <View style={styles.addCardTotalRow}>
+              <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>After Discount</Text>
+              <Text style={[styles.addCardTotalVal, { color: colors.foreground }]}>{fmt(netValue)}</Text>
+            </View>
+            <View style={styles.addCardTotalRow}>
+              <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>
+                {taxType === "Taxable"
+                  ? `Sales Tax (${formatTaxRateValue(stRate)}%)`
+                  : "Sales Tax (Exempt)"}
+              </Text>
+              <Text style={[styles.addCardTotalVal, { color: colors.mutedForeground }]}>
+                {taxType === "Taxable" ? `+${fmt(salesTaxAmount)}` : "₨ 0"}
+              </Text>
+            </View>
+            <View style={styles.addCardTotalRow}>
+              <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>
+                {taxType === "Taxable"
+                  ? `Further Tax (${formatTaxRateValue(ftRate)}%)`
+                  : "Further Tax (Exempt)"}
+              </Text>
+              <Text style={[styles.addCardTotalVal, { color: colors.mutedForeground }]}>
+                {taxType === "Taxable" ? `+${fmt(furtherTaxAmount)}` : "₨ 0"}
+              </Text>
+            </View>
+            <View style={styles.addCardTotalRow}>
+              <Text style={[styles.addCardTotalLabel, { color: colors.mutedForeground }]}>
+                WHT ({state.whtRate}%)
+              </Text>
+              <Text style={[styles.addCardTotalVal, { color: colors.mutedForeground }]}>+{fmt(whtAmount)}</Text>
+            </View>
+            <View style={[styles.addCardTotalRow, { marginTop: 2 }]}>
+              <Text style={[styles.addCardFinalLabel, { color: colors.foreground }]}>Final</Text>
+              <Text style={[styles.addCardFinalVal, { color: colors.primary }]}>{fmt(finalValue)}</Text>
+            </View>
+          </View>
+
           {/* Collapse */}
           <TouchableOpacity
             onPress={() => {
@@ -1159,7 +1287,20 @@ export default function NewOrderScreen() {
 
   const showSearchResults = search.trim().length > 0 && selectedProduct === null;
 
-  const { grossTotal, totalDiscount, netTotal, whtAmount, finalAmount } = useMemo(() =>
+  const {
+    grossTotal,
+    baseDiscount,
+    absDiscount,
+    totalDiscount,
+    netTotal,
+    taxableNetTotal,
+    salesTaxRate,
+    furtherTaxRate,
+    salesTaxAmount,
+    furtherTaxAmount,
+    whtAmount,
+    finalAmount,
+  } = useMemo(() =>
     calculateOrderTotal(state, data.categoryDiscounts, data.absPolicies, getEffectiveABSDiscount),
     [state, data]
   );
@@ -1570,16 +1711,42 @@ export default function NewOrderScreen() {
             {/* Order summary */}
             <View style={[getCardStyle(isDark, 18), styles.summaryBox]}>
               <View style={styles.summaryRow}>
-                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>Gross Total</Text>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>Subtotal</Text>
                 <Text style={[styles.summaryVal, { color: colors.foreground }]}>{fmt(grossTotal)}</Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>Discount</Text>
-                <Text style={[styles.summaryVal, { color: colors.success }]}>-{fmt(totalDiscount)}</Text>
+                <Text style={[styles.summaryVal, { color: colors.success }]}>-{fmt(baseDiscount)}</Text>
+              </View>
+              {absDiscount > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>ABS</Text>
+                  <Text style={[styles.summaryVal, { color: colors.amberText }]}>-{fmt(absDiscount)}</Text>
+                </View>
+              )}
+              <View style={styles.summaryRow}>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>After Discount</Text>
+                <Text style={[styles.summaryVal, { color: colors.foreground }]}>{fmt(netTotal)}</Text>
               </View>
               <View style={styles.summaryRow}>
-                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>Net Total</Text>
-                <Text style={[styles.summaryVal, { color: colors.foreground }]}>{fmt(netTotal)}</Text>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>
+                  {taxableNetTotal > 0
+                    ? `Sales Tax (${formatTaxRateValue(salesTaxRate)}%)`
+                    : "Sales Tax (Exempt)"}
+                </Text>
+                <Text style={[styles.summaryVal, { color: colors.mutedForeground }]}>
+                  {salesTaxAmount > 0 ? `+${fmt(salesTaxAmount)}` : "₨ 0"}
+                </Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>
+                  {taxableNetTotal > 0
+                    ? `Further Tax (${formatTaxRateValue(furtherTaxRate)}%)`
+                    : "Further Tax (Exempt)"}
+                </Text>
+                <Text style={[styles.summaryVal, { color: colors.mutedForeground }]}>
+                  {furtherTaxAmount > 0 ? `+${fmt(furtherTaxAmount)}` : "₨ 0"}
+                </Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>WHT ({state.whtRate}%)</Text>

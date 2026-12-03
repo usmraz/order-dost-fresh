@@ -60,20 +60,21 @@ export default function PurchasesByAbsPolicyScreen() {
         const displayLabel =
           rawName !== "" ? `ABS - ${rawName}` : UNSPECIFIED_ABS_LABEL;
 
+        const itemAmount = item.finalValue ?? item.netValue;
         const existing = policyMap.get(policyKey);
         if (existing) {
-          existing.totalNetValue += item.netValue;
+          existing.totalNetValue += itemAmount;
           existing.itemCount += 1;
         } else {
           policyMap.set(policyKey, {
             policyKey,
             displayLabel,
-            totalNetValue: item.netValue,
+            totalNetValue: itemAmount,
             itemCount: 1,
           });
         }
 
-        totalAbs += item.netValue;
+        totalAbs += itemAmount;
         totalItemCount += 1;
         includedOrderIds.add(order.id);
       }

@@ -2,6 +2,7 @@ import type { Category, Product } from "@/constants/defaultData";
 import type { ArchivedOrder } from "@/context/AppDataContext";
 import { cartonsToPacks } from "@/utils/packQuantity";
 import type { SortDirection, TotalPurchasesSortBy } from "@/utils/sortPreferences";
+import { round2 } from "@/utils/taxRates";
 
 export type TotalPurchasesDatePreset = "today" | "week" | "month" | "all" | "custom";
 export type TotalPurchasesPaymentFilter = "All" | "Cash" | "ABS" | "Credit" | "BG";
@@ -190,8 +191,13 @@ export function buildTotalPurchasesReport(params: {
     }
 
     const orderNetRatio = order.grossTotal > 0 ? order.netTotal / order.grossTotal : 1;
+    const itemBaseAmounts = order.items.map((it) =>
+      it.pricePerPack !== undefined ? it.netValue : it.netValue * orderNetRatio
+    );
+    const itemsNetSum = itemBaseAmounts.reduce((sum, v) => sum + v, 0);
 
-    for (const item of order.items) {
+    for (let idx = 0; idx < order.items.length; idx++) {
+      const item = order.items[idx];
       if (params.paymentFilter !== "All") {
         const mode = getItemPaymentModeLabel(item, order);
         if (mode !== params.paymentFilter) continue;
@@ -214,10 +220,15 @@ export function buildTotalPurchasesReport(params: {
         continue;
       }
 
-      const itemAmount =
-        item.pricePerPack !== undefined
-          ? item.netValue
-          : item.netValue * orderNetRatio;
+      const baseItemNet = itemBaseAmounts[idx];
+      let itemAmount: number;
+      if (item.finalValue !== undefined) {
+        itemAmount = item.finalValue;
+      } else if (order.finalAmount !== undefined && itemsNetSum > 0) {
+        itemAmount = round2((baseItemNet / itemsNetSum) * order.finalAmount);
+      } else {
+        itemAmount = baseItemNet;
+      }
       const itemQtyPacks = cartonsToPacks(
         item.quantity,
         catalogMatch?.packSize ?? item.packSize
@@ -227,14 +238,14 @@ export function buildTotalPurchasesReport(params: {
       const existing = productMap.get(key);
       if (existing) {
         existing.qty += itemQtyPacks;
-        existing.amount += itemAmount;
+        existing.amount = round2(existing.amount + itemAmount);
       } else {
         productMap.set(key, {
           productCode: item.productCode,
           productName,
           category,
           qty: itemQtyPacks,
-          amount: itemAmount,
+          amount: round2(itemAmount),
         });
       }
     }

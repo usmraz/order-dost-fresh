@@ -27,6 +27,7 @@ import { LicenseProvider } from "@/context/LicenseContext";
 import { OrderProvider } from "@/context/OrderContext";
 import { SalesTargetProvider } from "@/context/SalesTargetContext";
 import { StockProvider } from "@/context/StockContext";
+import { TaxRatesProvider } from "@/context/TaxRatesContext";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import {
   checkAndSyncAbsNotifications,
@@ -149,10 +150,13 @@ function RootLayoutNav({
         <Stack.Screen name="purchases-by-category" options={{ headerShown: false }} />
         <Stack.Screen name="purchases-by-abs-policy" options={{ headerShown: false }} />
         <Stack.Screen name="credit-ledger" options={{ headerShown: false }} />
+        <Stack.Screen name="sales-tax-report" options={{ headerShown: false }} />
         <Stack.Screen name="stock-sales" options={{ headerShown: false }} />
         <Stack.Screen name="stock-manual" options={{ headerShown: false }} />
         <Stack.Screen name="stock-photo" options={{ headerShown: false }} />
         <Stack.Screen name="settings/products" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/bulk-tax" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/tax-rates" options={{ headerShown: false }} />
         <Stack.Screen name="settings/categories" options={{ headerShown: false }} />
         <Stack.Screen name="settings/abs" options={{ headerShown: false }} />
         <Stack.Screen name="settings/backup" options={{ headerShown: false }} />
@@ -510,22 +514,24 @@ export default function RootLayout() {
           <AppDataProvider>
             <StockProvider>
               <SalesTargetProvider>
-                <ThemeProvider>
-                  <OrderProvider>
-                    <ActivityLogProvider>
-                      <LicenseProvider
-                        deviceId={deviceId}
-                        licenseStatus={licenseStatus}
-                        checkAgain={handleTrialCheckAgain}
-                      >
-                        <ThemedAppShell
+                <TaxRatesProvider>
+                  <ThemeProvider>
+                    <OrderProvider>
+                      <ActivityLogProvider>
+                        <LicenseProvider
+                          deviceId={deviceId}
                           licenseStatus={licenseStatus}
-                          onCheckAgain={handleTrialCheckAgain}
-                        />
-                      </LicenseProvider>
-                    </ActivityLogProvider>
-                  </OrderProvider>
-                </ThemeProvider>
+                          checkAgain={handleTrialCheckAgain}
+                        >
+                          <ThemedAppShell
+                            licenseStatus={licenseStatus}
+                            onCheckAgain={handleTrialCheckAgain}
+                          />
+                        </LicenseProvider>
+                      </ActivityLogProvider>
+                    </OrderProvider>
+                  </ThemeProvider>
+                </TaxRatesProvider>
               </SalesTargetProvider>
             </StockProvider>
           </AppDataProvider>

@@ -164,6 +164,12 @@ export default function SettingsScreen() {
             subtitle="90-day credit payables, due dates & mark paid"
             onPress={() => router.push("/credit-ledger")}
           />
+          <MenuItem
+            icon="percent"
+            label="Sales Tax Report"
+            subtitle="Month-wise Sales Tax, Further Tax & WHT breakdown"
+            onPress={() => router.push("/sales-tax-report")}
+          />
         </View>
 
         {/* Data managers */}
@@ -194,6 +200,12 @@ export default function SettingsScreen() {
             label="Category Manager"
             subtitle="Edit discount rates per category"
             onPress={() => router.push("/settings/categories")}
+          />
+          <MenuItem
+            icon="sliders"
+            label="Tax Rates Setup"
+            subtitle="Set WHT, Sales Tax & Further Tax percentages"
+            onPress={() => router.push("/settings/tax-rates")}
           />
           <MenuItem
             icon="star"

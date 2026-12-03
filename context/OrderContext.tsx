@@ -2,11 +2,23 @@ import { Category, CategoryDiscountRates, Product } from "@/constants/defaultDat
 import type { ABSPolicy, DraftOrder } from "@/context/AppDataContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useState } from "react";
+import { useTaxRates } from "../context/TaxRatesContext";
+import {
+  calculateCombinedOrderTaxes,
+  calculateTaxBreakdown,
+  DEFAULT_FURTHER_TAX_RATE,
+  DEFAULT_SALES_TAX_RATE,
+  DEFAULT_WHT_RATE,
+  formatSmsTaxAmount,
+  getProductTaxType,
+  TaxRatesInput,
+  TaxType,
+} from "../utils/taxRates";
+
+export { DEFAULT_WHT_RATE };
 
 export type PaymentMode = "Cash" | "BG" | "Credit";
 export type CashType = "Regular" | "ABS";
-
-export const DEFAULT_WHT_RATE = 0.5;
 
 export interface OrderItem {
   product: Product;
@@ -28,6 +40,8 @@ export interface OrderState {
   cashType: CashType;
   selectedAbsPolicyId: string | null;
   whtRate: number;
+  salesTaxRate?: number;
+  furtherTaxRate?: number;
   revisedFrom: RevisionInfo | null;
   activeDraftId: string | null;
 }
@@ -38,6 +52,8 @@ export interface AutoDraftData {
   cashType: CashType;
   selectedAbsPolicyId: string | null;
   whtRate: number;
+  salesTaxRate?: number;
+  furtherTaxRate?: number;
   revisedFrom: RevisionInfo | null;
   activeDraftId: string | null;
   updatedAt: string;
@@ -59,6 +75,7 @@ type OrderAction =
   | { type: "SET_CASH_TYPE"; cashType: CashType }
   | { type: "SET_ABS_POLICY"; policyId: string | null }
   | { type: "SET_WHT_RATE"; rate: number }
+  | { type: "SYNC_DEFAULT_TAX_RATES"; rates: TaxRatesInput }
   | {
       type: "LOAD_ORDER_FOR_REVISION";
       items: OrderItem[];
@@ -66,6 +83,8 @@ type OrderAction =
       cashType: CashType;
       selectedAbsPolicyId: string | null;
       whtRate: number;
+      salesTaxRate?: number;
+      furtherTaxRate?: number;
       revisedFrom: RevisionInfo;
     }
   | {
@@ -75,11 +94,13 @@ type OrderAction =
       cashType: CashType;
       selectedAbsPolicyId: string | null;
       whtRate: number;
+      salesTaxRate?: number;
+      furtherTaxRate?: number;
       revisedFrom: RevisionInfo | null;
       activeDraftId: string | null;
     }
   | { type: "SET_ACTIVE_DRAFT_ID"; activeDraftId: string | null }
-  | { type: "CLEAR_ORDER" };
+  | { type: "CLEAR_ORDER"; defaultRates?: TaxRatesInput };
 
 function orderReducer(state: OrderState, action: OrderAction): OrderState {
   switch (action.type) {
@@ -191,6 +212,16 @@ function orderReducer(state: OrderState, action: OrderAction): OrderState {
       return { ...state, selectedAbsPolicyId: action.policyId };
     case "SET_WHT_RATE":
       return { ...state, whtRate: action.rate };
+    case "SYNC_DEFAULT_TAX_RATES":
+      if (state.items.length > 0 || state.revisedFrom || state.activeDraftId) {
+        return state;
+      }
+      return {
+        ...state,
+        whtRate: action.rates.whtRate,
+        salesTaxRate: action.rates.salesTaxRate,
+        furtherTaxRate: action.rates.furtherTaxRate,
+      };
     case "LOAD_ORDER_FOR_REVISION":
       return {
         items: action.items,
@@ -198,6 +229,8 @@ function orderReducer(state: OrderState, action: OrderAction): OrderState {
         cashType: action.cashType,
         selectedAbsPolicyId: action.selectedAbsPolicyId,
         whtRate: action.whtRate,
+        salesTaxRate: action.salesTaxRate ?? DEFAULT_SALES_TAX_RATE,
+        furtherTaxRate: action.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE,
         revisedFrom: action.revisedFrom,
         activeDraftId: null,
       };
@@ -208,19 +241,44 @@ function orderReducer(state: OrderState, action: OrderAction): OrderState {
         cashType: action.cashType,
         selectedAbsPolicyId: action.selectedAbsPolicyId,
         whtRate: action.whtRate,
+        salesTaxRate: action.salesTaxRate ?? DEFAULT_SALES_TAX_RATE,
+        furtherTaxRate: action.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE,
         revisedFrom: action.revisedFrom,
         activeDraftId: action.activeDraftId,
       };
     case "SET_ACTIVE_DRAFT_ID":
       return { ...state, activeDraftId: action.activeDraftId };
     case "CLEAR_ORDER":
-      return { ...state, items: [], revisedFrom: null, activeDraftId: null };
+      return {
+        ...state,
+        items: [],
+        whtRate: action.defaultRates?.whtRate ?? state.whtRate ?? DEFAULT_WHT_RATE,
+        salesTaxRate: action.defaultRates?.salesTaxRate ?? state.salesTaxRate ?? DEFAULT_SALES_TAX_RATE,
+        furtherTaxRate: action.defaultRates?.furtherTaxRate ?? state.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE,
+        revisedFrom: null,
+        activeDraftId: null,
+      };
     default:
       return state;
   }
 }
 
-export function getItemDiscountRate(
+export interface ItemTotalBreakdown {
+  grossValue: number;
+  baseDiscount: number;
+  absDiscount: number;
+  discount: number;
+  discountRate: number;
+  netValue: number;
+  afterDiscount: number;
+  taxType: TaxType;
+  salesTaxAmount: number;
+  furtherTaxAmount: number;
+  whtAmount: number;
+  finalValue: number;
+}
+
+export function getItemRateSplit(
   item: OrderItem,
   state: OrderState,
   categoryDiscounts: Record<Category, CategoryDiscountRates>,
@@ -229,10 +287,10 @@ export function getItemDiscountRate(
     code: string,
     policies?: ABSPolicy[]
   ) => { rate: number; policyName: string; policyId?: string } | null
-): number {
+): { baseRate: number; absRate: number; totalRate: number } {
   const effectivePaymentMode = item.paymentMode ?? state.paymentMode;
   const baseRates = categoryDiscounts[item.product.category] ?? { Cash: 0, BG: 0, Credit: 0 };
-  const baseRate = baseRates[effectivePaymentMode === "Cash" ? "Cash" : effectivePaymentMode];
+  const baseCategoryRate = baseRates[effectivePaymentMode === "Cash" ? "Cash" : effectivePaymentMode];
 
   let absRate = 0;
   if (effectivePaymentMode === "Cash") {
@@ -245,7 +303,34 @@ export function getItemDiscountRate(
       if (effective) absRate = effective.rate;
     }
   }
-  return baseRate + absRate + (item.additionalDiscount ?? 0);
+  const baseRate = baseCategoryRate + (item.additionalDiscount ?? 0);
+  return { baseRate, absRate, totalRate: baseRate + absRate };
+}
+
+export function getItemDiscountRate(
+  item: OrderItem,
+  state: OrderState,
+  categoryDiscounts: Record<Category, CategoryDiscountRates>,
+  absPolicies: ABSPolicy[],
+  getEffectiveABSDiscount: (
+    code: string,
+    policies?: ABSPolicy[]
+  ) => { rate: number; policyName: string; policyId?: string } | null
+): number {
+  return getItemRateSplit(item, state, categoryDiscounts, absPolicies, getEffectiveABSDiscount).totalRate;
+}
+
+export function resolveOrderTaxRates(
+  state: OrderState,
+  taxRatesOverride?: Partial<TaxRatesInput>
+): TaxRatesInput {
+  return {
+    whtRate: taxRatesOverride?.whtRate ?? state.whtRate ?? DEFAULT_WHT_RATE,
+    salesTaxRate:
+      taxRatesOverride?.salesTaxRate ?? state.salesTaxRate ?? DEFAULT_SALES_TAX_RATE,
+    furtherTaxRate:
+      taxRatesOverride?.furtherTaxRate ?? state.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE,
+  };
 }
 
 export function calculateItemTotal(
@@ -256,13 +341,56 @@ export function calculateItemTotal(
   getEffectiveABSDiscount: (
     code: string,
     policies?: ABSPolicy[]
-  ) => { rate: number; policyName: string; policyId?: string } | null
-): { grossValue: number; discount: number; discountRate: number; netValue: number } {
+  ) => { rate: number; policyName: string; policyId?: string } | null,
+  taxRatesOverride?: Partial<TaxRatesInput>
+): ItemTotalBreakdown {
   const grossValue = item.product.pricePerPack * (Number(item.product.packSize) || 1) * item.quantity;
-  const discountRate = getItemDiscountRate(item, state, categoryDiscounts, absPolicies, getEffectiveABSDiscount);
+  const { baseRate, absRate, totalRate: discountRate } = getItemRateSplit(
+    item,
+    state,
+    categoryDiscounts,
+    absPolicies,
+    getEffectiveABSDiscount
+  );
+  const baseDiscount = (grossValue * baseRate) / 100;
+  const absDiscount = (grossValue * absRate) / 100;
   const discount = (grossValue * discountRate) / 100;
   const netValue = grossValue - discount;
-  return { grossValue, discount, discountRate, netValue };
+  const taxType = getProductTaxType(item.product);
+  const rates = resolveOrderTaxRates(state, taxRatesOverride);
+  const tax = calculateTaxBreakdown(netValue, taxType, rates);
+
+  return {
+    grossValue,
+    baseDiscount,
+    absDiscount,
+    discount,
+    discountRate,
+    netValue,
+    afterDiscount: netValue,
+    taxType,
+    salesTaxAmount: tax.salesTaxAmount,
+    furtherTaxAmount: tax.furtherTaxAmount,
+    whtAmount: tax.whtAmount,
+    finalValue: tax.finalAmount,
+  };
+}
+
+export interface OrderTotalBreakdown {
+  grossTotal: number;
+  baseDiscount: number;
+  absDiscount: number;
+  totalDiscount: number;
+  netTotal: number;
+  taxableNetTotal: number;
+  exemptNetTotal: number;
+  whtRate: number;
+  salesTaxRate: number;
+  furtherTaxRate: number;
+  salesTaxAmount: number;
+  furtherTaxAmount: number;
+  whtAmount: number;
+  finalAmount: number;
 }
 
 export function calculateOrderTotal(
@@ -272,19 +400,56 @@ export function calculateOrderTotal(
   getEffectiveABSDiscount: (
     code: string,
     policies?: ABSPolicy[]
-  ) => { rate: number; policyName: string; policyId?: string } | null
-): { grossTotal: number; totalDiscount: number; netTotal: number; whtAmount: number; finalAmount: number } {
+  ) => { rate: number; policyName: string; policyId?: string } | null,
+  taxRatesOverride?: Partial<TaxRatesInput>
+): OrderTotalBreakdown {
+  const rates = resolveOrderTaxRates(state, taxRatesOverride);
   let grossTotal = 0;
+  let baseDiscount = 0;
+  let absDiscount = 0;
   let totalDiscount = 0;
+  let taxableNetTotal = 0;
+  let exemptNetTotal = 0;
+
   for (const item of state.items) {
-    const { grossValue, discount } = calculateItemTotal(item, state, categoryDiscounts, absPolicies, getEffectiveABSDiscount);
-    grossTotal += grossValue;
-    totalDiscount += discount;
+    const breakdown = calculateItemTotal(
+      item,
+      state,
+      categoryDiscounts,
+      absPolicies,
+      getEffectiveABSDiscount,
+      rates
+    );
+    grossTotal += breakdown.grossValue;
+    baseDiscount += breakdown.baseDiscount;
+    absDiscount += breakdown.absDiscount;
+    totalDiscount += breakdown.discount;
+    if (breakdown.taxType === "Taxable") {
+      taxableNetTotal += breakdown.netValue;
+    } else {
+      exemptNetTotal += breakdown.netValue;
+    }
   }
+
   const netTotal = grossTotal - totalDiscount;
-  const whtAmount = (netTotal * state.whtRate) / 100;
-  const finalAmount = netTotal + whtAmount;
-  return { grossTotal, totalDiscount, netTotal, whtAmount, finalAmount };
+  const combined = calculateCombinedOrderTaxes(taxableNetTotal, exemptNetTotal, rates);
+
+  return {
+    grossTotal,
+    baseDiscount,
+    absDiscount,
+    totalDiscount,
+    netTotal,
+    taxableNetTotal,
+    exemptNetTotal,
+    whtRate: rates.whtRate,
+    salesTaxRate: rates.salesTaxRate,
+    furtherTaxRate: rates.furtherTaxRate,
+    salesTaxAmount: combined.salesTaxAmount,
+    furtherTaxAmount: combined.furtherTaxAmount,
+    whtAmount: combined.whtAmount,
+    finalAmount: combined.finalAmount,
+  };
 }
 
 export function buildDraftOrder(
@@ -307,6 +472,8 @@ export function buildDraftOrder(
     selectedAbsPolicyId: state.paymentMode === "Cash" ? selectedPolicyId : null,
     absPolicyName,
     whtRate: state.whtRate,
+    salesTaxRate: state.salesTaxRate ?? DEFAULT_SALES_TAX_RATE,
+    furtherTaxRate: state.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE,
     items: state.items.map((i) => ({
       product: { ...i.product },
       quantity: i.quantity,
@@ -344,19 +511,45 @@ export function generateSMSGroups(
   getEffectiveABSDiscount?: (
     code: string,
     policies?: ABSPolicy[]
-  ) => { rate: number; policyName: string; policyId?: string } | null
+  ) => { rate: number; policyName: string; policyId?: string } | null,
+  taxOptions?: {
+    categoryDiscounts: Record<Category, CategoryDiscountRates>;
+    salesTaxRate?: number;
+    furtherTaxRate?: number;
+  }
 ): SMSGroup[] {
   if (state.items.length === 0) return [];
 
   const itemsStr = (items: OrderItem[]) =>
     items.map((i) => `${i.product.code} ${i.quantity}`).join(",");
 
+  const appendTaxLines = (baseSms: string, items: OrderItem[]): string => {
+    if (!taxOptions) return baseSms;
+    const totals = calculateOrderTotal(
+      { ...state, items },
+      taxOptions.categoryDiscounts,
+      absPolicies,
+      getEffectiveABSDiscount ?? (() => null),
+      {
+        whtRate: state.whtRate,
+        salesTaxRate: taxOptions.salesTaxRate ?? state.salesTaxRate,
+        furtherTaxRate: taxOptions.furtherTaxRate ?? state.furtherTaxRate,
+      }
+    );
+    return [
+      baseSms,
+      `Sales Tax: Rs ${formatSmsTaxAmount(totals.salesTaxAmount)}`,
+      `Further Tax: Rs ${formatSmsTaxAmount(totals.furtherTaxAmount)}`,
+      `WHT: Rs ${formatSmsTaxAmount(totals.whtAmount)}`,
+    ].join("\n");
+  };
+
   if (state.paymentMode === "BG") {
     return [{
       label: "BG Order",
       policyId: null,
       policyName: null,
-      smsText: `BG ${itemsStr(state.items)}`,
+      smsText: appendTaxLines(`BG ${itemsStr(state.items)}`, state.items),
       items: state.items,
     }];
   }
@@ -366,7 +559,7 @@ export function generateSMSGroups(
       label: "Credit Order",
       policyId: null,
       policyName: null,
-      smsText: `CR ${itemsStr(state.items)}`,
+      smsText: appendTaxLines(`CR ${itemsStr(state.items)}`, state.items),
       items: state.items,
     }];
   }
@@ -452,7 +645,7 @@ export function generateSMSGroups(
         label: "Cash Order",
         policyId: null,
         policyName: null,
-        smsText: itemsStr(group.items),
+        smsText: appendTaxLines(itemsStr(group.items), group.items),
         items: group.items,
       });
     } else {
@@ -461,7 +654,7 @@ export function generateSMSGroups(
         label: `ABS · ${group.policyName ?? "Policy"}`,
         policyId: group.policyId,
         policyName: group.policyName,
-        smsText: `ABS ${itemsStr(group.items)}${suffix}`,
+        smsText: appendTaxLines(`ABS ${itemsStr(group.items)}${suffix}`, group.items),
         items: group.items,
       });
     }
@@ -507,6 +700,8 @@ interface OrderContextValue {
     cashType: CashType;
     selectedAbsPolicyId: string | null;
     whtRate: number;
+    salesTaxRate?: number;
+    furtherTaxRate?: number;
     revisedFrom: RevisionInfo;
   }) => void;
   loadDraft: (payload: {
@@ -515,6 +710,8 @@ interface OrderContextValue {
     cashType: CashType;
     selectedAbsPolicyId: string | null;
     whtRate: number;
+    salesTaxRate?: number;
+    furtherTaxRate?: number;
     revisedFrom: RevisionInfo | null;
     activeDraftId: string | null;
   }) => void;
@@ -554,16 +751,36 @@ const OrderContext = createContext<OrderContextValue>({
 });
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
+  const { rates: activeTaxRates, loaded: taxRatesLoaded } = useTaxRates();
   const [state, dispatch] = useReducer(orderReducer, {
     items: [],
     paymentMode: "Cash",
     cashType: "Regular",
     selectedAbsPolicyId: null,
-    whtRate: DEFAULT_WHT_RATE,
+    whtRate: activeTaxRates.whtRate,
+    salesTaxRate: activeTaxRates.salesTaxRate,
+    furtherTaxRate: activeTaxRates.furtherTaxRate,
     revisedFrom: null,
     activeDraftId: null,
   });
   const [persistentOrderReady, setPersistentOrderReady] = useState(false);
+
+  useEffect(() => {
+    if (!taxRatesLoaded) return;
+    dispatch({
+      type: "SYNC_DEFAULT_TAX_RATES",
+      rates: {
+        whtRate: activeTaxRates.whtRate,
+        salesTaxRate: activeTaxRates.salesTaxRate,
+        furtherTaxRate: activeTaxRates.furtherTaxRate,
+      },
+    });
+  }, [
+    taxRatesLoaded,
+    activeTaxRates.whtRate,
+    activeTaxRates.salesTaxRate,
+    activeTaxRates.furtherTaxRate,
+  ]);
 
   useEffect(() => {
     AsyncStorage.getItem(AUTO_DRAFT_STORAGE_KEY)
@@ -579,6 +796,14 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
                 cashType: parsed.cashType ?? "Regular",
                 selectedAbsPolicyId: parsed.selectedAbsPolicyId ?? null,
                 whtRate: typeof parsed.whtRate === "number" ? parsed.whtRate : DEFAULT_WHT_RATE,
+                salesTaxRate:
+                  typeof parsed.salesTaxRate === "number"
+                    ? parsed.salesTaxRate
+                    : DEFAULT_SALES_TAX_RATE,
+                furtherTaxRate:
+                  typeof parsed.furtherTaxRate === "number"
+                    ? parsed.furtherTaxRate
+                    : DEFAULT_FURTHER_TAX_RATE,
                 revisedFrom: parsed.revisedFrom ?? null,
                 activeDraftId: parsed.activeDraftId ?? null,
               });
@@ -603,6 +828,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       cashType: state.cashType,
       selectedAbsPolicyId: state.selectedAbsPolicyId,
       whtRate: state.whtRate,
+      salesTaxRate: state.salesTaxRate,
+      furtherTaxRate: state.furtherTaxRate,
       revisedFrom: state.revisedFrom,
       activeDraftId: state.activeDraftId,
       updatedAt: new Date().toISOString(),
@@ -645,6 +872,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       cashType: CashType;
       selectedAbsPolicyId: string | null;
       whtRate: number;
+      salesTaxRate?: number;
+      furtherTaxRate?: number;
       revisedFrom: RevisionInfo;
     }) => dispatch({ type: "LOAD_ORDER_FOR_REVISION", ...payload }),
     []
@@ -656,6 +885,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       cashType: CashType;
       selectedAbsPolicyId: string | null;
       whtRate: number;
+      salesTaxRate?: number;
+      furtherTaxRate?: number;
       revisedFrom: RevisionInfo | null;
       activeDraftId: string | null;
     }) => {
@@ -672,8 +903,15 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const clearOrder = useCallback(() => {
     AsyncStorage.removeItem(AUTO_DRAFT_STORAGE_KEY).catch(() => {});
-    dispatch({ type: "CLEAR_ORDER" });
-  }, []);
+    dispatch({
+      type: "CLEAR_ORDER",
+      defaultRates: {
+        whtRate: activeTaxRates.whtRate,
+        salesTaxRate: activeTaxRates.salesTaxRate,
+        furtherTaxRate: activeTaxRates.furtherTaxRate,
+      },
+    });
+  }, [activeTaxRates.whtRate, activeTaxRates.salesTaxRate, activeTaxRates.furtherTaxRate]);
 
   return (
     <OrderContext.Provider value={{

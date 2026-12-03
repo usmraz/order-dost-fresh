@@ -10,6 +10,7 @@ import {
 import type { OrderItem, RevisionInfo } from "@/context/OrderContext";
 import { parseYMD, toYMD } from "@/utils/orderReport";
 import { normalizeCode } from "@/utils/priceListPdf";
+import type { TaxType } from "@/utils/taxRates";
 
 export interface ABSPolicy {
   id: string;
@@ -38,6 +39,10 @@ export interface ArchivedOrder {
   absPolicyNames?: string[];
   whtRate?: number;
   whtAmount?: number;
+  salesTaxRate?: number;
+  furtherTaxRate?: number;
+  salesTaxAmount?: number;
+  furtherTaxAmount?: number;
   finalAmount?: number;
   creditTotal?: number;
   creditStatus?: "Unpaid" | "Partial" | "Paid";
@@ -54,7 +59,14 @@ export interface ArchivedOrder {
     absPolicyId?: string | null;
     absPolicyName?: string | null;
     absDiscountPercent?: number;
+    baseDiscount?: number;
+    absDiscount?: number;
     netValue: number;
+    taxType?: TaxType;
+    salesTaxAmount?: number;
+    furtherTaxAmount?: number;
+    whtAmount?: number;
+    finalValue?: number;
     paymentMode?: "Cash" | "BG" | "Credit" | "ABS";
     cashType?: "Regular" | "ABS";
     category?: Category;
@@ -142,6 +154,8 @@ export interface DraftOrder {
   selectedAbsPolicyId: string | null;
   absPolicyName?: string;
   whtRate: number;
+  salesTaxRate?: number;
+  furtherTaxRate?: number;
   items: OrderItem[];
   grossTotal: number;
   totalDiscount: number;
@@ -270,10 +284,17 @@ function computeWelcomeSummaryFromOrders(orders: ArchivedOrder[]): WelcomeSummar
     if (isOrderSuperseded(o, orders)) continue;
     const d = new Date(o.date);
     if (isNaN(d.getTime())) continue;
+    const orderTotal =
+      o.finalAmount !== undefined
+        ? o.finalAmount
+        : o.netTotal +
+          (o.salesTaxAmount ?? 0) +
+          (o.furtherTaxAmount ?? 0) +
+          (o.whtAmount ?? 0);
     if (d.getFullYear() === curYear) {
-      purchasedThisYear += o.netTotal;
+      purchasedThisYear += orderTotal;
       if (d.getMonth() === curMonth) {
-        purchasedThisMonth += o.netTotal;
+        purchasedThisMonth += orderTotal;
       }
     }
   }

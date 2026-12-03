@@ -59,6 +59,12 @@ const ALL_REPORTS_ITEMS: ReportMenuEntry[] = [
     subtitle: "Orders table, details & A4 PDF export",
     route: "/order-report",
   },
+  {
+    icon: "percent",
+    label: "Sales Tax Report",
+    subtitle: "Month-wise Sales Tax, Further Tax & WHT breakdown",
+    route: "/sales-tax-report",
+  },
 ];
 
 export default function AllReportsScreen() {

@@ -9,6 +9,7 @@ import { DEFAULT_WHT_RATE,
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import { cartonsToPacks } from "@/utils/packQuantity";
+import { formatTaxRateValue } from "@/utils/taxRates";
 import {
   buildOrderNumberMap,
   fmtRs,
@@ -138,6 +139,8 @@ export default function OrderDetailScreen() {
       cashType: order.paymentMode === "ABS" ? "ABS" : order.cashType,
       selectedAbsPolicyId: order.absPolicyId ?? null,
       whtRate: order.whtRate ?? DEFAULT_WHT_RATE,
+      salesTaxRate: order.salesTaxRate ?? 0,
+      furtherTaxRate: order.furtherTaxRate ?? 0,
       revisedFrom: {
         fromOrderId: order.id,
         fromOrderDate: order.date,
@@ -544,9 +547,31 @@ export default function OrderDetailScreen() {
               </Text>
             </View>
             <View style={styles.totalRow}>
-              <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>Net</Text>
+              <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>
+                After Discount
+              </Text>
               <Text style={[styles.totalVal, { color: colors.foreground }]}>
                 {fmtRs(financials.netTotal)}
+              </Text>
+            </View>
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>
+                {financials.salesTaxAmount > 0
+                  ? `Sales Tax (${formatTaxRateValue(financials.salesTaxRate)}%)`
+                  : "Sales Tax"}
+              </Text>
+              <Text style={[styles.totalVal, { color: colors.mutedForeground }]}>
+                {financials.salesTaxAmount > 0 ? `+${fmtRs(financials.salesTaxAmount)}` : "Rs 0"}
+              </Text>
+            </View>
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>
+                {financials.furtherTaxAmount > 0
+                  ? `Further Tax (${formatTaxRateValue(financials.furtherTaxRate)}%)`
+                  : "Further Tax"}
+              </Text>
+              <Text style={[styles.totalVal, { color: colors.mutedForeground }]}>
+                {financials.furtherTaxAmount > 0 ? `+${fmtRs(financials.furtherTaxAmount)}` : "Rs 0"}
               </Text>
             </View>
             <View style={styles.totalRow}>

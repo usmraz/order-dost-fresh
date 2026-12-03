@@ -17,8 +17,10 @@ import {
   SMSGroup,
   useOrder,
 } from "@/context/OrderContext";
+import { useTaxRates } from "@/context/TaxRatesContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import { formatTaxRateValue, round2 } from "@/utils/taxRates";
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Clipboard from "expo-clipboard";
@@ -38,7 +40,12 @@ import {
 import { Text, TextInput } from "@/components/ScaledText";
 
 function fmt(n: number) {
-  return `₨ ${Math.round(n).toLocaleString("en-PK")}`;
+  const clean = round2(n);
+  const isWhole = Math.abs(clean - Math.round(clean)) < 0.005;
+  return `₨ ${clean.toLocaleString("en-PK", {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 function formatRevisedDate(iso: string) {
@@ -204,15 +211,31 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
 export default function SMSScreen() {
   const { colors, isDark } = useTheme();
   const { state, setActiveDraftId, clearOrder } = useOrder();
+  const { rates: activeTaxRates } = useTaxRates();
   const { data, getEffectiveABSDiscount, archiveOrder, deleteDraft, getActivePolicies } = useAppData();
   const tabBarHeight = useBottomTabBarHeight();
   const [phone, setPhone] = useState("8670");
   const [showClearOrderModal, setShowClearOrderModal] = useState(false);
 
+  const effectiveSalesTaxRate = state.salesTaxRate ?? activeTaxRates.salesTaxRate;
+  const effectiveFurtherTaxRate = state.furtherTaxRate ?? activeTaxRates.furtherTaxRate;
+
   // Generate SMS groups
   const smsGroups = useMemo(() =>
-    generateSMSGroups(state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount),
-    [state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount]
+    generateSMSGroups(state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount, {
+      categoryDiscounts: data.categoryDiscounts,
+      salesTaxRate: effectiveSalesTaxRate,
+      furtherTaxRate: effectiveFurtherTaxRate,
+    }),
+    [
+      state,
+      data.absPolicies,
+      data.categoryDiscounts,
+      getActivePolicies,
+      getEffectiveABSDiscount,
+      effectiveSalesTaxRate,
+      effectiveFurtherTaxRate,
+    ]
   );
 
   const revisedFromDateFormatted = state.revisedFrom
@@ -222,9 +245,26 @@ export default function SMSScreen() {
   // Combined SMS text for archiving (all groups joined)
   const combinedSmsText = smsGroups.map((g) => g.smsText).join("\n\n");
 
-  const { grossTotal, totalDiscount, netTotal, whtAmount, finalAmount } = useMemo(
-    () => calculateOrderTotal(state, data.categoryDiscounts, data.absPolicies, getEffectiveABSDiscount),
-    [state, data]
+  const {
+    grossTotal,
+    baseDiscount,
+    absDiscount,
+    totalDiscount,
+    netTotal,
+    taxableNetTotal,
+    salesTaxRate,
+    furtherTaxRate,
+    salesTaxAmount,
+    furtherTaxAmount,
+    whtAmount,
+    finalAmount,
+  } = useMemo(
+    () =>
+      calculateOrderTotal(state, data.categoryDiscounts, data.absPolicies, getEffectiveABSDiscount, {
+        salesTaxRate: effectiveSalesTaxRate,
+        furtherTaxRate: effectiveFurtherTaxRate,
+      }),
+    [state, data, effectiveSalesTaxRate, effectiveFurtherTaxRate]
   );
 
   const headerLabel = state.paymentMode === "BG" ? "BG Order" :
@@ -262,12 +302,16 @@ export default function SMSScreen() {
               ? "ABS"
               : "Cash";
 
-      const { netValue } = calculateItemTotal(
+      const itemBreakdown = calculateItemTotal(
         i,
         state,
         data.categoryDiscounts,
         data.absPolicies,
-        getEffectiveABSDiscount
+        getEffectiveABSDiscount,
+        {
+          salesTaxRate: effectiveSalesTaxRate,
+          furtherTaxRate: effectiveFurtherTaxRate,
+        }
       );
 
       return {
@@ -280,7 +324,14 @@ export default function SMSScreen() {
         absPolicyId: resolvedAbsPolicyId,
         absPolicyName,
         absDiscountPercent,
-        netValue,
+        baseDiscount: itemBreakdown.baseDiscount,
+        absDiscount: itemBreakdown.absDiscount,
+        netValue: itemBreakdown.netValue,
+        taxType: itemBreakdown.taxType,
+        salesTaxAmount: itemBreakdown.salesTaxAmount,
+        furtherTaxAmount: itemBreakdown.furtherTaxAmount,
+        whtAmount: itemBreakdown.whtAmount,
+        finalValue: itemBreakdown.finalValue,
         paymentMode: itemPaymentMode,
         cashType: itemCashType,
         category: i.product.category,
@@ -325,6 +376,10 @@ export default function SMSScreen() {
       absPolicyNames: usedAbsPolicyNames.length > 0 ? usedAbsPolicyNames : undefined,
       whtRate: state.whtRate,
       whtAmount,
+      salesTaxRate,
+      furtherTaxRate,
+      salesTaxAmount,
+      furtherTaxAmount,
       finalAmount,
       ...(archivedPaymentMode === "Credit"
         ? {
@@ -484,16 +539,42 @@ export default function SMSScreen() {
           
           <View style={[styles.totals, { borderTopColor: colors.divider }]}>
             <View style={styles.totalsRow}>
-              <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>Gross Total</Text>
+              <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>Subtotal</Text>
               <Text style={[styles.totalsVal, { color: colors.foreground }]}>{fmt(grossTotal)}</Text>
             </View>
             <View style={styles.totalsRow}>
               <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>Discount</Text>
-              <Text style={[styles.totalsVal, { color: colors.success }]}>-{fmt(totalDiscount)}</Text>
+              <Text style={[styles.totalsVal, { color: colors.success }]}>-{fmt(baseDiscount)}</Text>
+            </View>
+            {absDiscount > 0 && (
+              <View style={styles.totalsRow}>
+                <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>ABS</Text>
+                <Text style={[styles.totalsVal, { color: colors.amberText }]}>-{fmt(absDiscount)}</Text>
+              </View>
+            )}
+            <View style={styles.totalsRow}>
+              <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>After Discount</Text>
+              <Text style={[styles.totalsVal, { color: colors.foreground }]}>{fmt(netTotal)}</Text>
             </View>
             <View style={styles.totalsRow}>
-              <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>Net Total</Text>
-              <Text style={[styles.totalsVal, { color: colors.foreground }]}>{fmt(netTotal)}</Text>
+              <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>
+                {taxableNetTotal > 0
+                  ? `Sales Tax (${formatTaxRateValue(salesTaxRate)}%)`
+                  : "Sales Tax (Exempt)"}
+              </Text>
+              <Text style={[styles.totalsVal, { color: colors.mutedForeground }]}>
+                {salesTaxAmount > 0 ? `+${fmt(salesTaxAmount)}` : "₨ 0"}
+              </Text>
+            </View>
+            <View style={styles.totalsRow}>
+              <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>
+                {taxableNetTotal > 0
+                  ? `Further Tax (${formatTaxRateValue(furtherTaxRate)}%)`
+                  : "Further Tax (Exempt)"}
+              </Text>
+              <Text style={[styles.totalsVal, { color: colors.mutedForeground }]}>
+                {furtherTaxAmount > 0 ? `+${fmt(furtherTaxAmount)}` : "₨ 0"}
+              </Text>
             </View>
             <View style={styles.totalsRow}>
               <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>WHT ({state.whtRate}%)</Text>

@@ -3,6 +3,7 @@ import { ABSPolicy, ArchivedOrder } from "@/context/AppDataContext";
 import { DEFAULT_WHT_RATE } from "@/context/OrderContext";
 import { cartonsToPacks } from "@/utils/packQuantity";
 import { buildGroupKey, normalizeCode } from "@/utils/priceListPdf";
+import { round2 } from "@/utils/taxRates";
 
 export type ReportDatePreset = "today" | "week" | "month" | "custom";
 export type ReportTypeFilter = "All" | "Cash" | "ABS" | "Credit" | "BG";
@@ -65,7 +66,12 @@ export function formatDateTime(iso: string): string {
 }
 
 export function fmtRs(n: number): string {
-  return `Rs ${Math.round(n).toLocaleString("en-PK")}`;
+  const clean = round2(n);
+  const isWhole = Math.abs(clean - Math.round(clean)) < 0.005;
+  return `Rs ${clean.toLocaleString("en-PK", {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 export function getReportDateRange(
@@ -149,21 +155,29 @@ export interface OrderFinancials {
   absDiscount: number;
   totalDiscount: number;
   netTotal: number;
+  salesTaxRate: number;
+  furtherTaxRate: number;
+  salesTaxAmount: number;
+  furtherTaxAmount: number;
   whtRate: number;
   whtAmount: number;
   finalAmount: number;
 }
 
 export function getOrderFinancials(order: ArchivedOrder): OrderFinancials {
+  const salesTaxRate = order.salesTaxRate ?? 0;
+  const furtherTaxRate = order.furtherTaxRate ?? 0;
+  const salesTaxAmount = order.salesTaxAmount ?? 0;
+  const furtherTaxAmount = order.furtherTaxAmount ?? 0;
   const whtRate = order.whtRate ?? DEFAULT_WHT_RATE;
   const whtAmount =
     order.whtAmount !== undefined
       ? order.whtAmount
-      : (order.netTotal * whtRate) / 100;
+      : round2(((order.netTotal + salesTaxAmount + furtherTaxAmount) * whtRate) / 100);
   const finalAmount =
     order.finalAmount !== undefined
       ? order.finalAmount
-      : order.netTotal + whtAmount;
+      : round2(order.netTotal + salesTaxAmount + furtherTaxAmount + whtAmount);
 
   let absDiscount = 0;
   let hasPerItemRates = false;
@@ -186,6 +200,10 @@ export function getOrderFinancials(order: ArchivedOrder): OrderFinancials {
     absDiscount,
     totalDiscount: order.totalDiscount,
     netTotal: order.netTotal,
+    salesTaxRate,
+    furtherTaxRate,
+    salesTaxAmount,
+    furtherTaxAmount,
     whtRate,
     whtAmount,
     finalAmount,
@@ -408,6 +426,8 @@ export interface ReportSummaryTotals {
   bgTotal: number;
   totalGross: number;
   totalDiscount: number;
+  totalSalesTax: number;
+  totalFurtherTax: number;
   totalWht: number;
   totalFinal: number;
   totalShortageAmount: number;
@@ -425,6 +445,8 @@ export function computeReportSummary(
   let bgTotal = 0;
   let totalGross = 0;
   let totalDiscount = 0;
+  let totalSalesTax = 0;
+  let totalFurtherTax = 0;
   let totalWht = 0;
   let totalFinal = 0;
   let totalShortageAmount = 0;
@@ -440,6 +462,8 @@ export function computeReportSummary(
 
     totalGross += fin.grossTotal;
     totalDiscount += fin.totalDiscount;
+    totalSalesTax += fin.salesTaxAmount;
+    totalFurtherTax += fin.furtherTaxAmount;
     totalWht += fin.whtAmount;
     totalFinal += fin.finalAmount;
     totalShortageAmount += getOrderShortageAmount(order, products, categoryDiscounts, absPolicies);
@@ -453,6 +477,8 @@ export function computeReportSummary(
     bgTotal,
     totalGross,
     totalDiscount,
+    totalSalesTax,
+    totalFurtherTax,
     totalWht,
     totalFinal,
     totalShortageAmount,

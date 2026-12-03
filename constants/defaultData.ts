@@ -1,3 +1,5 @@
+import type { TaxType } from "@/utils/taxRates";
+
 export type Category =
   | "Star"
   | "Core"
@@ -36,6 +38,7 @@ export interface Product {
   category: Category;
   packSize: string;
   pricePerPack: number;
+  taxType?: TaxType;
   archived?: boolean;
   unitSize?: string;
   baseName?: string;

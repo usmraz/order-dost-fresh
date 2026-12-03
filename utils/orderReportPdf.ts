@@ -186,10 +186,12 @@ function buildOrderBlockHtml(
     </table>
 
     <div class="totals-strip">
-      <span><strong>Gross:</strong> ${escapeHtml(fmtRs(fin.grossTotal))}</span>
+      <span><strong>Subtotal:</strong> ${escapeHtml(fmtRs(fin.grossTotal))}</span>
       <span><strong>Discount:</strong> -${escapeHtml(fmtRs(fin.baseDiscount))}</span>
       <span><strong>ABS Discount:</strong> -${escapeHtml(fmtRs(fin.absDiscount))}</span>
-      <span><strong>Net:</strong> ${escapeHtml(fmtRs(fin.netTotal))}</span>
+      <span><strong>After Discount:</strong> ${escapeHtml(fmtRs(fin.netTotal))}</span>
+      <span><strong>Sales Tax:</strong> +${escapeHtml(fmtRs(fin.salesTaxAmount))}</span>
+      <span><strong>Further Tax:</strong> +${escapeHtml(fmtRs(fin.furtherTaxAmount))}</span>
       <span><strong>WHT (${fin.whtRate}%):</strong> +${escapeHtml(fmtRs(fin.whtAmount))}</span>
       <span class="final-pill"><strong>Final Amount:</strong> ${escapeHtml(fmtRs(fin.finalAmount))}</span>
     </div>

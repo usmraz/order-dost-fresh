@@ -6,6 +6,7 @@ import { CATEGORIES, Category, Product } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import { getProductTaxType, TaxType } from "@/utils/taxRates";
 import {
   base64ToUint8Array,
   comparePdfWithProducts,
@@ -17,6 +18,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -207,6 +209,7 @@ const BLANK_PRODUCT: Omit<Product, "code"> & { code: string } = {
   category: "Core",
   packSize: "",
   pricePerPack: 0,
+  taxType: "Exempt",
 };
 
 const ALL_CATEGORIES = [null, ...CATEGORIES] as (Category | null)[];
@@ -271,7 +274,7 @@ export default function ProductManagerScreen() {
   });
 
   const openEdit = (p: Product) => {
-    setForm({ ...p });
+    setForm({ ...p, taxType: getProductTaxType(p) });
     setEditProduct(p);
     setIsNew(false);
     setSaveError("");
@@ -284,6 +287,7 @@ export default function ProductManagerScreen() {
       category: "Core",
       packSize: "",
       pricePerPack: 0,
+      taxType: "Exempt",
     });
     setIsNew(true);
     setEditProduct({} as Product);
@@ -300,10 +304,14 @@ export default function ProductManagerScreen() {
       return;
     }
     setSaveError("");
+    const normalizedForm: Product = {
+      ...form,
+      taxType: getProductTaxType(form),
+    };
     if (isNew) {
-      addProduct(form);
+      addProduct(normalizedForm);
     } else {
-      updateProduct(form);
+      updateProduct(normalizedForm);
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setEditProduct(null);
@@ -468,7 +476,7 @@ export default function ProductManagerScreen() {
         }
       />
 
-      {/* Upload Price List PDF action bar */}
+      {/* Upload Price List PDF + Bulk Tax List action bar */}
       <View
         style={[
           styles.pdfActionBar,
@@ -491,10 +499,29 @@ export default function ProductManagerScreen() {
           {parsingPdf ? (
             <ActivityIndicator size="small" color={colors.pillText} />
           ) : (
-            <Feather name="upload" size={16} color={colors.pillText} />
+            <Feather name="upload" size={15} color={colors.pillText} />
           )}
-          <Text style={[styles.uploadPdfBtnText, { color: colors.pillText }]}>
-            {parsingPdf ? "Parsing Price List PDF..." : "Upload Price List PDF"}
+          <Text style={[styles.uploadPdfBtnText, { color: colors.pillText }]} numberOfLines={1}>
+            {parsingPdf ? "Parsing PDF..." : "Price List PDF"}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.push("/settings/bulk-tax");
+          }}
+          style={[
+            styles.uploadPdfBtn,
+            {
+              backgroundColor: isDark ? "rgba(255,122,0,0.16)" : "#FFF1E5",
+              borderColor: colors.primary,
+            },
+          ]}
+          activeOpacity={0.8}
+        >
+          <Feather name="sliders" size={15} color={colors.primaryText} />
+          <Text style={[styles.uploadPdfBtnText, { color: colors.primaryText }]} numberOfLines={1}>
+            Bulk Tax List
           </Text>
         </TouchableOpacity>
       </View>
@@ -720,6 +747,33 @@ export default function ProductManagerScreen() {
                   </Text>
                   <View style={styles.productMeta}>
                     <CategoryBadge category={item.category} />
+                    <View
+                      style={[
+                        styles.taxTag,
+                        getProductTaxType(item) === "Taxable"
+                          ? { backgroundColor: "#FF7A00", borderColor: "#FF7A00" }
+                          : {
+                              backgroundColor: isDark ? "#334155" : "#E2E8F0",
+                              borderColor: isDark ? "#475569" : "#CBD5E1",
+                            },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.taxTagText,
+                          {
+                            color:
+                              getProductTaxType(item) === "Taxable"
+                                ? "#FFFFFF"
+                                : isDark
+                                  ? "#E2E8F0"
+                                  : "#475569",
+                          },
+                        ]}
+                      >
+                        {getProductTaxType(item)}
+                      </Text>
+                    </View>
                     <Text style={[styles.productPackSize, { color: colors.mutedForeground }]}>
                       {item.packSize} / ctn{item.unitSize ? ` · ${item.unitSize}` : ""}
                     </Text>
@@ -1174,6 +1228,49 @@ export default function ProductManagerScreen() {
                 ))}
               </View>
             </View>
+
+            <View
+              style={[
+                styles.formGroup,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
+                Tax Type
+              </Text>
+              <View style={styles.taxTypeToggleRow}>
+                {(["Exempt", "Taxable"] as TaxType[]).map((type) => {
+                  const active = getProductTaxType(form) === type;
+                  const activeBg = type === "Taxable" ? "#FF7A00" : "#64748B";
+                  return (
+                    <TouchableOpacity
+                      key={type}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        setForm({ ...form, taxType: type });
+                      }}
+                      style={[
+                        styles.taxTypeOption,
+                        {
+                          backgroundColor: active ? activeBg : colors.secondary,
+                          borderColor: active ? activeBg : colors.border,
+                        },
+                      ]}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.taxTypeOptionText,
+                          { color: active ? "#FFFFFF" : colors.foreground },
+                        ]}
+                      >
+                        {type}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
           </ScrollView>
         </View>
       </Modal>
@@ -1216,22 +1313,52 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pdfActionBar: {
+    flexDirection: "row",
+    gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
   uploadPdfBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
     borderWidth: 1.5,
     borderRadius: 10,
     paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
   },
   uploadPdfBtnText: {
     fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  taxTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  taxTagText: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
+  },
+  taxTypeToggleRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
+  taxTypeOption: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 11,
+    borderRadius: 10,
+    borderWidth: 1.5,
+  },
+  taxTypeOptionText: {
+    fontSize: 14,
     fontFamily: "Inter_700Bold",
   },
 

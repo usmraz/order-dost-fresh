@@ -71,7 +71,7 @@ test("Group 5 Task 1: Sales Target math, annual split, per-year history, and Tar
   assert.equal(mod.getYearlyTotalTarget(store2["2025"]), 600000);
   assert.equal(mod.getYearlyTotalTarget(store2["2026"]), 1250000);
 
-  // Achieved reuses actual netTotal purchases on non-superseded orders
+  // Achieved uses actual finalAmount (with ST/FT/WHT added) on non-superseded orders
   const orders = [
     {
       id: "o1",
@@ -128,13 +128,13 @@ test("Group 5 Task 1: Sales Target math, annual split, per-year history, and Tar
   const decRow = report2026.rows[11];
   assert.equal(decRow.monthName, "Dec");
   assert.equal(decRow.target, 150000);
-  assert.equal(decRow.achieved, 75000);
-  assert.equal(decRow.remaining, 75000);
+  assert.equal(decRow.achieved, 75375);
+  assert.equal(decRow.remaining, 74625);
   assert.equal(decRow.percentAchieved, 50);
 
   assert.equal(report2026.totalYear.target, 1250000);
-  assert.equal(report2026.totalYear.achieved, 75000);
-  assert.equal(report2026.totalYear.remaining, 1175000);
+  assert.equal(report2026.totalYear.achieved, 75375);
+  assert.equal(report2026.totalYear.remaining, 1174625);
   assert.equal(report2026.totalYear.percentAchieved, 6);
 
   // Home progress helper
@@ -143,12 +143,12 @@ test("Group 5 Task 1: Sales Target math, annual split, per-year history, and Tar
   assert.equal(homeProgress.hasYearTarget, true);
   assert.equal(homeProgress.hasMonthTarget, true);
   assert.equal(homeProgress.monthTarget, 150000);
-  assert.equal(homeProgress.monthAchieved, 75000);
-  assert.equal(homeProgress.monthRemaining, 75000);
+  assert.equal(homeProgress.monthAchieved, 75375);
+  assert.equal(homeProgress.monthRemaining, 74625);
   assert.equal(homeProgress.monthPercent, 50);
   assert.equal(homeProgress.yearTarget, 1250000);
-  assert.equal(homeProgress.yearAchieved, 75000);
-  assert.equal(homeProgress.yearRemaining, 1175000);
+  assert.equal(homeProgress.yearAchieved, 75375);
+  assert.equal(homeProgress.yearRemaining, 1174625);
   assert.equal(homeProgress.yearPercent, 6);
 
   // No target set -> hasYearTarget / hasMonthTarget false (no 0% bar)

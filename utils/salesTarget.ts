@@ -155,8 +155,7 @@ export function getYearlyTotalTarget(target?: YearlySalesTarget | null): number 
 }
 
 /**
- * Computes actual monthly purchase totals (0..11) using the exact same Total Purchase
- * rule as welcomeSummary: non-superseded orders' `netTotal`.
+ * Computes actual monthly purchase totals (0..11) including Sales Tax, Further Tax & added WHT.
  */
 export function computeMonthlyActualPurchases(
   orders: ArchivedOrder[],
@@ -168,7 +167,14 @@ export function computeMonthlyActualPurchases(
     const d = new Date(o.date);
     if (isNaN(d.getTime())) continue;
     if (d.getFullYear() === year) {
-      monthly[d.getMonth()] += o.netTotal;
+      const orderTotal =
+        o.finalAmount !== undefined
+          ? o.finalAmount
+          : o.netTotal +
+            (o.salesTaxAmount ?? 0) +
+            (o.furtherTaxAmount ?? 0) +
+            (o.whtAmount ?? 0);
+      monthly[d.getMonth()] += orderTotal;
     }
   }
   return monthly;
