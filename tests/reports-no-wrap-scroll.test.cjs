@@ -108,7 +108,7 @@ test("2. Target vs Achievement Report allows full title, auto-fitting KPI boxes,
     "Top 3 summary amounts must auto-shrink instead of wrapping Rs numbers"
   );
   assert.ok(
-    src.includes("<ScrollView\n            horizontal") || src.includes("ScrollView\n            horizontal"),
+    /<ScrollView\s+horizontal/.test(src),
     "Month-wise breakdown table must wrap in horizontal ScrollView"
   );
   assert.ok(
