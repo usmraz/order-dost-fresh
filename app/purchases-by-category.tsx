@@ -1,45 +1,37 @@
-import {
- MonthYearFilterCard } from "@/components/MonthYearFilterCard";
-import { CATEGORIES,
- Category } from "@/constants/defaultData";
-import { isOrderSuperseded,
- useAppData } from "@/context/AppDataContext";
+import { ScreenBackground, ScreenHeader, SectionHeader } from "@/components/DesignSystem";
+import { MonthYearFilterCard } from "@/components/MonthYearFilterCard";
+import { PeriodOrdersListCard } from "@/components/PeriodOrdersListCard";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { getPeriodOrdersChronological, useSortOrder } from "@/utils/sortPreferences";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { CATEGORIES, Category } from "@/constants/defaultData";
+import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
-import { fmtRs,
- REPORT_MONTH_NAMES } from "@/utils/orderReport";
+import { fmtRs, REPORT_MONTH_NAMES } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
-import React,
- { useMemo,
- useState } from "react";
-import {
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import React, { useMemo, useState } from "react";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const CATEGORY_COLORS: Record<Category, string> = {
-  Star: "#7A2B83",
-  Core: "#4f7942",
-  "Strategic Growth Drivers": "#b8860b",
-  "Non-Strategic": "#6B6470",
-  Complementary: "#1976D2",
-  Commodity: "#C2185B",
+  Star: "#3B5BFF",
+  Core: "#10B981",
+  "Strategic Growth Drivers": "#F59E0B",
+  "Non-Strategic": "#94A3B8",
+  Complementary: "#29B6F6",
+  Commodity: "#EC4899",
 };
 
 export default function PurchasesByCategoryScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data } = useAppData();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth());
+  const [sortOrder, toggleSortOrder] = useSortOrder("purchases_by_category", "desc");
 
   const reportSummary = useMemo(() => {
     const totals: Record<Category, number> = {
@@ -93,21 +85,29 @@ export default function PurchasesByCategoryScreen() {
     };
   }, [data.orders, selectedYear, selectedMonth]);
 
+  const periodOrders = useMemo(
+    () =>
+      getPeriodOrdersChronological(
+        data.orders,
+        selectedYear,
+        selectedMonth,
+        (order) =>
+          !isOrderSuperseded(order, data.orders) &&
+          order.items.some((item) => Boolean(item.category)),
+        sortOrder
+      ),
+    [data.orders, selectedYear, selectedMonth, sortOrder]
+  );
+
   const periodLabel = `${REPORT_MONTH_NAMES[selectedMonth]} ${selectedYear}`;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Purchases by Category</Text>
-            <Text style={styles.headerSub}>{periodLabel}</Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Purchases by Category"
+        subtitle={periodLabel}
+        showBack
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -124,7 +124,13 @@ export default function PurchasesByCategoryScreen() {
         />
 
         {/* Grand Total Hero Card */}
-        <View style={[styles.heroCard, { backgroundColor: "#7A2B83" }]}>
+        <View
+          style={[
+            getPrimaryCtaStyle(false),
+            styles.heroCard,
+            { height: undefined, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 18 },
+          ]}
+        >
           <View style={{ flex: 1 }}>
             <Text style={styles.heroLabel}>GRAND TOTAL ({periodLabel.toUpperCase()})</Text>
             <Text style={styles.heroValue}>{fmtRs(reportSummary.grandTotal)}</Text>
@@ -135,20 +141,15 @@ export default function PurchasesByCategoryScreen() {
             </Text>
           </View>
           <View style={styles.heroIconBox}>
-            <Feather name="layers" size={22} color="#F9E219" />
+            <Feather name="layers" size={22} color="#0B1120" />
           </View>
         </View>
 
         {/* Breakdown Card */}
-        <View
-          style={[
-            styles.breakdownCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
+        <View style={[getCardStyle(isDark, 18), styles.breakdownCard]}>
+          <SectionHeader>
             CATEGORY BREAKDOWN
-          </Text>
+          </SectionHeader>
 
           {CATEGORIES.map((category) => {
             const amount = reportSummary.totals[category];
@@ -199,23 +200,18 @@ export default function PurchasesByCategoryScreen() {
             );
           })}
 
-          <View style={[styles.grandTotalRow, { borderTopColor: colors.border }]}>
-            <Text style={[styles.grandTotalLabel, { color: colors.foreground }]}>
+          <View style={[styles.grandTotalRow, { borderTopColor: colors.divider }]}>
+            <Text style={[styles.grandTotalLabel, { color: colors.titleText }]}>
               Grand Total
             </Text>
-            <Text style={[styles.grandTotalVal, { color: "#4f7942" }]}>
+            <Text style={[styles.grandTotalVal, { color: colors.success }]}>
               {fmtRs(reportSummary.grandTotal)}
             </Text>
           </View>
         </View>
 
         {reportSummary.totalItemCount === 0 && (
-          <View
-            style={[
-              styles.noteCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
+          <View style={[getCardStyle(isDark, 16), styles.noteCard]}>
             <Feather name="info" size={16} color={colors.mutedForeground} />
             <Text style={[styles.noteText, { color: colors.mutedForeground }]}>
               No purchases with stored item category recorded in {periodLabel}. Historical
@@ -223,8 +219,16 @@ export default function PurchasesByCategoryScreen() {
             </Text>
           </View>
         )}
+
+        <PeriodOrdersListCard
+          title={`ORDERS IN ${periodLabel.toUpperCase()}`}
+          orders={periodOrders}
+          headerRight={
+            <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
+          }
+        />
       </ScrollView>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -246,26 +250,26 @@ const styles = StyleSheet.create({
   heroLabel: {
     fontSize: 10,
     fontFamily: "Inter_700Bold",
-    color: "#FFFFFFCC",
+    color: "rgba(11, 17, 32, 0.78)",
     letterSpacing: 0.8,
   },
   heroValue: {
     fontSize: 24,
     fontFamily: "Inter_700Bold",
-    color: "#F9E219",
+    color: "#0B1120",
     marginTop: 2,
   },
   heroMeta: {
     fontSize: 12,
     fontFamily: "Inter_500Medium",
-    color: "#FFFFFFCC",
+    color: "rgba(11, 17, 32, 0.78)",
     marginTop: 3,
   },
   heroIconBox: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: "#FFFFFF1E",
+    backgroundColor: "rgba(11, 17, 32, 0.12)",
     alignItems: "center",
     justifyContent: "center",
   },

@@ -24,45 +24,62 @@ function M3TabIcon({
         focused && { backgroundColor: pillColor },
       ]}
     >
-      <Feather name={name} size={24} color={color} />
+      <Feather name={name} size={22} color={color} />
     </View>
   );
 }
 
 export default function TabLayout() {
-  const { colors } = useTheme();
+  const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
-  const bottomPad = isWeb ? 16 : insets.bottom;
-  const tabBarHeight = 60 + bottomPad;
+  const bottomOffset = Math.max(isWeb ? 16 : insets.bottom, 16);
+  const activePillColor = isDark ? "rgba(255, 184, 0, 0.14)" : "#FFF1E5";
+  const activeColor = isDark ? "#FFB800" : "#FF7A00";
+  const inactiveColor = isDark ? "#94A3B8" : "#5A6582";
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
-        tabBarActiveTintColor: colors.tabActive,
-        tabBarInactiveTintColor: colors.tabInactive,
+        tabBarActiveTintColor: activeColor,
+        tabBarInactiveTintColor: inactiveColor,
         headerShown: false,
         tabBarAllowFontScaling: true,
-        tabBarLabel: ({ color, children }) => (
+        tabBarLabel: ({ color, focused, children }) => (
           <Text
             maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
             numberOfLines={1}
             ellipsizeMode="tail"
             adjustsFontSizeToFit={false}
-            style={[styles.tabLabel, { color }]}
+            style={[
+              styles.tabLabel,
+              {
+                color,
+                fontFamily: focused ? "Inter_700Bold" : "Inter_500Medium",
+              },
+            ]}
           >
             {children}
           </Text>
         ),
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: colors.tabBarBg,
-          borderTopWidth: 1,
-          borderTopColor: colors.tabBarBorder,
-          elevation: 0,
-          height: tabBarHeight,
-          paddingBottom: bottomPad,
-          paddingTop: 4,
+          left: 16,
+          right: 16,
+          bottom: bottomOffset,
+          height: 66,
+          borderRadius: 28,
+          borderCurve: "continuous",
+          paddingTop: 6,
+          paddingBottom: 6,
+          backgroundColor: isDark ? "#101522" : "#FFF9EF",
+          borderTopWidth: 0,
+          borderWidth: 1,
+          borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#FFF1E5",
+          boxShadow: isDark
+            ? "0 8px 24px rgba(0, 0, 0, 0.45)"
+            : "0 6px 18px rgba(20, 27, 45, 0.08)",
         },
       }}
     >
@@ -75,7 +92,7 @@ export default function TabLayout() {
               name="home"
               color={color}
               focused={focused}
-              pillColor={colors.tabActivePill}
+              pillColor={activePillColor}
             />
           ),
         }}
@@ -89,7 +106,7 @@ export default function TabLayout() {
               name="package"
               color={color}
               focused={focused}
-              pillColor={colors.tabActivePill}
+              pillColor={activePillColor}
             />
           ),
         }}
@@ -103,7 +120,7 @@ export default function TabLayout() {
               name="message-square"
               color={color}
               focused={focused}
-              pillColor={colors.tabActivePill}
+              pillColor={activePillColor}
             />
           ),
         }}
@@ -117,7 +134,7 @@ export default function TabLayout() {
               name="bar-chart-2"
               color={color}
               focused={focused}
-              pillColor={colors.tabActivePill}
+              pillColor={activePillColor}
             />
           ),
         }}
@@ -137,7 +154,7 @@ export default function TabLayout() {
               name="settings"
               color={color}
               focused={focused}
-              pillColor={colors.tabActivePill}
+              pillColor={activePillColor}
             />
           ),
         }}

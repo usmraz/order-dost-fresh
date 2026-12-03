@@ -1,7 +1,15 @@
 import {
- ArchivedOrder,
- computeCreditDueDateYMD,
- useAppData } from "@/context/AppDataContext";
+  PrimaryCtaButton,
+  ScreenBackground,
+  ScreenHeader,
+  SectionHeader,
+} from "@/components/DesignSystem";
+import { getCardStyle } from "@/constants/colors";
+import {
+  ArchivedOrder,
+  computeCreditDueDateYMD,
+  useAppData,
+} from "@/context/AppDataContext";
 import {
   calculateItemTotal,
   calculateOrderTotal,
@@ -15,13 +23,12 @@ import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import React,
- { useMemo,
- useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Linking,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -72,26 +79,24 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
   const badgeColor = isABS ? "#b8860b" : group.label.startsWith("BG") ? "#1976D2" :
     group.label.startsWith("Credit") ? "#C2185B" : colors.primary;
 
-  const middleCardBg = isDark ? "#24152A" : "#F8F0FA";
-  const topLabelColor = isDark ? "#D4A3DC" : "#7A2B83";
   const smsHighlightBg = isDark ? "#C9A700" : "#FFF9C4";
   const smsHighlightBorder = isDark ? "#A68900" : "#F0E080";
 
   return (
     <View
       style={[
+        getCardStyle(isDark, 18),
         styles.middleCard,
         {
-          backgroundColor: middleCardBg,
-          borderColor: "#7A2B83",
-          shadowOpacity: isDark ? 0.35 : 0.18,
+          borderColor: colors.primaryGlow,
+          borderWidth: 1.5,
+          shadowColor: colors.primaryGlow,
+          shadowOpacity: isDark ? 0.25 : 0.14,
         },
       ]}
     >
       {/* Prominent top label */}
-      <Text style={[styles.middleTopLabel, { color: topLabelColor }]}>
-        YOUR SMS - CHECK BEFORE SENDING
-      </Text>
+      <SectionHeader>YOUR SMS - CHECK BEFORE SENDING</SectionHeader>
 
       {/* Card header */}
       <View style={styles.cardHeader}>
@@ -162,23 +167,34 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
 
       {/* Send buttons */}
       <View style={styles.actions}>
-        <TouchableOpacity
+        <PrimaryCtaButton
+          label="Send SMS"
+          iconName="send"
           onPress={() => onSendSMS(group.smsText)}
-          style={[styles.actionBtn, { backgroundColor: "#7A2B83", borderWidth: 1, borderColor: "#7A2B83" }]}
-          activeOpacity={0.85}
-        >
-          <Feather name="send" size={14} color="#fff" />
-          <Text style={styles.actionText} numberOfLines={1}>Send SMS</Text>
-        </TouchableOpacity>
+          height={56}
+          style={{ flex: 1 }}
+        />
 
-        <TouchableOpacity
-          onPress={() => onShare(group.smsText)}
-          style={[styles.actionBtn, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}
-          activeOpacity={0.85}
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            onShare(group.smsText);
+          }}
+          style={({ pressed }) => [
+            styles.actionBtn,
+            {
+              backgroundColor: colors.pillBg,
+              borderWidth: 1,
+              borderColor: colors.divider,
+              height: 56,
+              borderRadius: 16,
+              transform: [{ scale: pressed ? 0.96 : 1 }],
+            },
+          ]}
         >
-          <Feather name="share" size={15} color={colors.foreground} />
-          <Text style={[styles.actionText, { color: colors.foreground }]} numberOfLines={1}>Share</Text>
-        </TouchableOpacity>
+          <Feather name="share" size={16} color={colors.pillText} />
+          <Text style={[styles.actionText, { color: colors.pillText }]} numberOfLines={1}>Share</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -186,11 +202,10 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function SMSScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { state, setActiveDraftId, clearOrder } = useOrder();
   const { data, getEffectiveABSDiscount, archiveOrder, deleteDraft, getActivePolicies } = useAppData();
   const tabBarHeight = useBottomTabBarHeight();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
   const [phone, setPhone] = useState("8670");
   const [showClearOrderModal, setShowClearOrderModal] = useState(false);
 
@@ -385,51 +400,45 @@ export default function SMSScreen() {
 
   if (state.items.length === 0) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-          <Text style={styles.headerTitle}>Send SMS</Text>
-        </View>
+      <ScreenBackground>
+        <ScreenHeader title="Send SMS" />
         <View style={styles.empty}>
           <Feather name="message-circle" size={52} color={colors.mutedForeground} />
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No order to send</Text>
+          <Text style={[styles.emptyTitle, { color: colors.titleText }]}>No order to send</Text>
           <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>Build your order first</Text>
         </View>
-      </View>
+      </ScreenBackground>
     );
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.headerTitle}>Send SMS</Text>
-            <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-              {headerLabel} · {state.items.length} products
-            </Text>
-          </View>
-          {smsGroups.length > 1 && (
+    <ScreenBackground>
+      <ScreenHeader
+        title="Send SMS"
+        subtitle={`${headerLabel} · ${state.items.length} products`}
+        rightSlot={
+          smsGroups.length > 1 ? (
             <TouchableOpacity
               onPress={handleCopyAll}
-              style={[styles.copyAllBtn, { backgroundColor: "#FFFFFF22" }]}
+              style={[styles.copyAllBtn, { backgroundColor: colors.pillBg }]}
               activeOpacity={0.8}
             >
-              <Feather name="copy" size={14} color="#fff" />
-              <Text style={styles.copyAllText}>Copy All</Text>
+              <Feather name="copy" size={14} color={colors.pillText} />
+              <Text style={[styles.copyAllText, { color: colors.pillText }]}>Copy All</Text>
             </TouchableOpacity>
-          )}
-        </View>
-      </View>
+          ) : undefined
+        }
+      />
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: tabBarHeight + 20 }]}
+        contentContainerStyle={[styles.scroll, { paddingBottom: tabBarHeight + 24 }]}
         showsVerticalScrollIndicator={false}
       >
         {state.revisedFrom && revisedFromDateFormatted && (
-          <View style={[styles.revisedCard, { backgroundColor: "#F9E21922", borderColor: "#b8860b" }]}>
+          <View style={[styles.revisedCard, { backgroundColor: colors.warningTintBg, borderColor: colors.warning }]}>
             <View style={styles.revisedCardTop}>
-              <Feather name="repeat" size={15} color="#b8860b" />
-              <Text style={styles.revisedBannerTitle}>
+              <Feather name="repeat" size={15} color={colors.amberText} />
+              <Text style={[styles.revisedBannerTitle, { color: colors.amberText }]}>
                 REVISED ORDER - Replaces Previous Order
               </Text>
             </View>
@@ -440,12 +449,11 @@ export default function SMSScreen() {
         )}
 
         {/* Phone input — always at top */}
-        <View style={[styles.phoneCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>SUPPLIER PHONE</Text>
-          <View style={[styles.phoneRow, { backgroundColor: colors.background, borderColor: colors.border }]}>
+        <View style={[getCardStyle(isDark, 18), styles.phoneCard]}>
+          <SectionHeader>SUPPLIER PHONE</SectionHeader>
+          <View style={[styles.phoneRow, { backgroundColor: colors.inputBg, borderColor: colors.input }]}>
             <Feather name="phone" size={15} color={colors.mutedForeground} />
             <TextInput
-              
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
@@ -471,10 +479,10 @@ export default function SMSScreen() {
         ))}
 
         {/* Combined order summary — one for the whole order */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>ORDER SUMMARY</Text>
+        <View style={[getCardStyle(isDark, 18), styles.card]}>
+          <SectionHeader>ORDER SUMMARY</SectionHeader>
           
-          <View style={[styles.totals, { borderTopColor: colors.border }]}>
+          <View style={[styles.totals, { borderTopColor: colors.divider }]}>
             <View style={styles.totalsRow}>
               <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>Gross Total</Text>
               <Text style={[styles.totalsVal, { color: colors.foreground }]}>{fmt(grossTotal)}</Text>
@@ -491,9 +499,9 @@ export default function SMSScreen() {
               <Text style={[styles.totalsLabel, { color: colors.mutedForeground }]}>WHT ({state.whtRate}%)</Text>
               <Text style={[styles.totalsVal, { color: colors.mutedForeground }]}>+{fmt(whtAmount)}</Text>
             </View>
-            <View style={[styles.finalRow, { borderTopColor: colors.border }]}>
-              <Text style={[styles.finalLabel, { color: colors.foreground }]}>Final Amount</Text>
-              <Text style={[styles.finalVal, { color: colors.primary }]}>{fmt(finalAmount)}</Text>
+            <View style={[styles.finalRow, { borderTopColor: colors.divider }]}>
+              <Text style={[styles.finalLabel, { color: colors.titleText }]}>Final Amount</Text>
+              <Text style={[styles.finalVal, { color: colors.primaryText }]}>{fmt(finalAmount)}</Text>
             </View>
           </View>
         </View>
@@ -506,8 +514,8 @@ export default function SMSScreen() {
         onRequestClose={() => setShowClearOrderModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Order Sent</Text>
+          <View style={[getCardStyle(isDark, 20), styles.modalCard]}>
+            <Text style={[styles.modalTitle, { color: colors.titleText }]}>Order Sent</Text>
             <Text style={[styles.modalMessage, { color: colors.mutedForeground }]}>
               Order sent. Clear current order?
             </Text>
@@ -517,10 +525,10 @@ export default function SMSScreen() {
                   Haptics.selectionAsync();
                   setShowClearOrderModal(false);
                 }}
-                style={[styles.modalBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+                style={[styles.modalBtn, { backgroundColor: colors.pillBg, borderColor: colors.divider }]}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.modalBtnText, { color: colors.foreground }]}>Keep Order</Text>
+                <Text style={[styles.modalBtnText, { color: colors.pillText }]}>Keep Order</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => {
@@ -537,7 +545,7 @@ export default function SMSScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -547,7 +555,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
-  copyAllBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  copyAllBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
   copyAllText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
   scroll: { padding: 14, gap: 14 },
 
@@ -569,7 +577,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     padding: 20,
     gap: 14,
-    shadowColor: "#7A2B83",
+    shadowColor: "#3B5BFF",
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 10,
     elevation: 6,

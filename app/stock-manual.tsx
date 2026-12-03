@@ -1,7 +1,10 @@
-import {
- useAppData } from "@/context/AppDataContext";
+import { PrimaryCtaButton, ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { getCardStyle } from "@/constants/colors";
+import { useActivityLog } from "@/context/ActivityLogContext";
+import { useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
+import { buildScopedStockSnapshot } from "@/utils/activityLog";
 import { confirmAction } from "@/utils/confirm";
 import {
   getProductAppStock,
@@ -28,11 +31,11 @@ import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ManualStockUpdateScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data } = useAppData();
-  const { batches, nextBatchSequence, applyManualUpdates } = useStock();
+  const { batches, adjustments, nextBatchSequence, applyManualUpdates } = useStock();
+  const { recordActivity } = useActivityLog();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [search, setSearch] = useState("");
   const [actualTextMap, setActualTextMap] = useState<Record<string, string>>({});
@@ -128,38 +131,65 @@ export default function ManualStockUpdateScreen() {
       return;
     }
 
-    applyManualUpdates(
-      getTodayYMDLocal(),
-      pendingUpdates.map((u) => ({
-        productCode: u.productCode,
-        productName: u.productName,
-        newQty: u.newQty,
-        reason: "Manual Stock Update",
-      }))
-    );
+    const first = pendingUpdates[0];
+    const targetSummary =
+      pendingUpdates.length === 1
+        ? first.productName
+        : `${first.productName} (+${pendingUpdates.length - 1} more)`;
+    const totalNewQty = pendingUpdates.reduce((s, u) => s + u.newQty, 0);
 
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setSavedVisible(true);
-    navTimerRef.current = setTimeout(() => {
-      router.back();
-    }, 650);
+    confirmAction(
+      "Confirm Manual Stock Update",
+      `Update stock for ${targetSummary} to ${totalNewQty} total?`,
+      () => {
+        const codes = pendingUpdates.map((u) => u.productCode);
+        const totalOldQty = pendingUpdates.reduce(
+          (s, u) => s + getProductAppStock(batches, u.productCode),
+          0
+        );
+        const revertPayload = buildScopedStockSnapshot(
+          codes,
+          batches,
+          adjustments,
+          nextBatchSequence
+        );
+
+        applyManualUpdates(
+          getTodayYMDLocal(),
+          pendingUpdates.map((u) => ({
+            productCode: u.productCode,
+            productName: u.productName,
+            newQty: u.newQty,
+            reason: "Manual Stock Update",
+          }))
+        );
+
+        recordActivity({
+          action: "Update Stock",
+          amountText: `${totalNewQty} qty`,
+          targetLabel: targetSummary,
+          previousValue: `${totalOldQty} in stock`,
+          newValue: `${totalNewQty} in stock`,
+          revertPayload,
+        });
+
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setSavedVisible(true);
+        navTimerRef.current = setTimeout(() => {
+          router.back();
+        }, 650);
+      },
+      "Confirm"
+    );
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Manual Stock Update</Text>
-            <Text style={[styles.headerSub, { color: "#FFFFFFCC" }]}>
-              Leave blank for no change · Difference applies FIFO or newest batch
-            </Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Manual Stock Update"
+        subtitle="Leave blank for no change · Difference applies FIFO or newest batch"
+        showBack
+      />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -172,7 +202,7 @@ export default function ManualStockUpdateScreen() {
         <View
           style={[
             styles.searchBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            { backgroundColor: colors.inputBg, borderColor: colors.input },
           ]}
         >
           <Feather name="search" size={16} color={colors.mutedForeground} />
@@ -217,15 +247,15 @@ export default function ManualStockUpdateScreen() {
             <View
               key={row.code}
               style={[
+                getCardStyle(isDark, 16),
                 styles.card,
                 {
-                  backgroundColor: colors.card,
                   borderColor: isNewStock
                     ? colors.success
                     : diff !== 0
                       ? colors.primary
-                      : colors.border,
-                  borderWidth: diff !== 0 ? 1.8 : 1,
+                      : colors.cardBorder,
+                  borderWidth: diff !== 0 ? 1.8 : colors.cardBorderWidth,
                 },
               ]}
             >
@@ -308,22 +338,17 @@ export default function ManualStockUpdateScreen() {
           </View>
         )}
 
-        <TouchableOpacity
+        <PrimaryCtaButton
+          label={`Confirm Stock Update (${pendingUpdates.length} ${
+            pendingUpdates.length === 1 ? "change" : "changes"
+          })`}
+          iconName="check"
           onPress={handleConfirm}
           disabled={savedVisible}
-          style={[
-            styles.confirmBtn,
-            { backgroundColor: colors.accent, opacity: savedVisible ? 0.6 : 1 },
-          ]}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.confirmBtnText}>
-            Confirm Stock Update ({pendingUpdates.length}{" "}
-            {pendingUpdates.length === 1 ? "change" : "changes"})
-          </Text>
-        </TouchableOpacity>
+          style={{ marginTop: 4 }}
+        />
       </ScrollView>
-    </View>
+    </ScreenBackground>
   );
 }
 

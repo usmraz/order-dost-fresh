@@ -1,5 +1,6 @@
-import {
- Product } from "@/constants/defaultData";
+import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { Product } from "@/constants/defaultData";
 import { isOrderSuperseded,
  useAppData } from "@/context/AppDataContext";
 import { DEFAULT_WHT_RATE,
@@ -7,6 +8,7 @@ import { DEFAULT_WHT_RATE,
  useOrder } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import { cartonsToPacks } from "@/utils/packQuantity";
 import {
   buildOrderNumberMap,
   fmtRs,
@@ -42,11 +44,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function OrderDetailScreen() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, markOrderRevised } = useAppData();
   const { loadOrderForRevision } = useOrder();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [smsModalVisible, setSmsModalVisible] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -184,23 +185,16 @@ export default function OrderDetailScreen() {
 
   if (!order || !financials || !revisionSummary) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-          <View style={styles.headerRow}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-              <Feather name="arrow-left" size={20} color="#fff" />
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>Order Detail</Text>
-          </View>
-        </View>
+      <ScreenBackground>
+        <ScreenHeader title="Order Detail" showBack />
         <View style={styles.emptyWrap}>
           <Feather name="alert-circle" size={44} color={colors.mutedForeground} />
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>Order not found</Text>
+          <Text style={[styles.emptyTitle, { color: colors.titleText }]}>Order not found</Text>
           <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
             This order may have been deleted from Archive.
           </Text>
         </View>
-      </View>
+      </ScreenBackground>
     );
   }
 
@@ -210,20 +204,12 @@ export default function OrderDetailScreen() {
   const isSuperseded = isOrderSuperseded(order, data.orders);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Order {orderNo}</Text>
-            <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-              {formatDateTime(order.date)}
-            </Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title={`Order ${orderNo}`}
+        subtitle={formatDateTime(order.date)}
+        showBack
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -233,12 +219,7 @@ export default function OrderDetailScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Order Header Info Card */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
+        <View style={[getCardStyle(isDark, 18), styles.card]}>
           <View style={styles.metaGrid}>
             <View style={styles.metaItem}>
               <Text style={[styles.metaLabel, { color: colors.mutedForeground }]}>ORDER #</Text>
@@ -358,20 +339,20 @@ export default function OrderDetailScreen() {
               disabled={sharingPdf}
               style={[
                 styles.actionBtn,
+                getPrimaryCtaStyle(false, 42),
                 {
-                  backgroundColor: colors.primary,
-                  borderColor: colors.primary,
+                  borderWidth: 0,
                   opacity: sharingPdf ? 0.7 : 1,
                 },
               ]}
               activeOpacity={0.85}
             >
               {sharingPdf ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color="#0B1120" />
               ) : (
-                <Feather name="share-2" size={14} color="#fff" />
+                <Feather name="share-2" size={14} color="#0B1120" />
               )}
-              <Text style={[styles.actionBtnText, { color: "#fff" }]}>
+              <Text style={[styles.actionBtnText, { color: "#0B1120" }]}>
                 {sharingPdf ? "Exporting..." : "Share PDF for This Order"}
               </Text>
             </TouchableOpacity>
@@ -421,7 +402,7 @@ export default function OrderDetailScreen() {
                     { color: colors.foreground },
                   ]}
                 >
-                  Ctns
+                  Qty (Packs)
                 </Text>
                 <Text
                   style={[
@@ -495,7 +476,7 @@ export default function OrderDetailScreen() {
                       { color: colors.foreground },
                     ]}
                   >
-                    {item.quantity}
+                    {cartonsToPacks(item.quantity, item.packSize)}
                   </Text>
                   <Text
                     style={[
@@ -796,9 +777,9 @@ export default function OrderDetailScreen() {
             <View style={styles.modalBtnsRow}>
               <TouchableOpacity
                 onPress={handleCopySms}
-                style={[styles.modalBtn, { backgroundColor: colors.primary }]}
+                style={[styles.modalBtn, getPrimaryCtaStyle(false, 44)]}
               >
-                <Feather name={copied ? "check" : "copy"} size={14} color="#fff" />
+                <Feather name={copied ? "check" : "copy"} size={14} color="#0B1120" />
                 <Text style={styles.modalBtnTextWhite}>
                   {copied ? "Copied!" : "Copy SMS"}
                 </Text>
@@ -816,7 +797,7 @@ export default function OrderDetailScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -957,6 +938,6 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 10,
   },
-  modalBtnTextWhite: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
+  modalBtnTextWhite: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#0B1120" },
   modalBtnText: { fontSize: 13, fontFamily: "Inter_700Bold" },
 });

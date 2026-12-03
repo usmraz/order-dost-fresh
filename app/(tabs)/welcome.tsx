@@ -1,11 +1,12 @@
-import {
- isOrderSuperseded,
- useAppData } from "@/context/AppDataContext";
+import { Text } from "@/components/ScaledText";
+import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
+import { useSalesTargets } from "@/context/SalesTargetContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
 import { buildAbsSnapshotItems } from "@/utils/absSnapshot";
 import { confirmAction } from "@/utils/confirm";
 import { buildCreditSnapshotSummary } from "@/utils/creditSnapshot";
+import { getHomeAlertStates } from "@/utils/homeAlerts";
 import {
   getDefaultHomeSectionPreferences,
   HOME_SECTIONS,
@@ -13,32 +14,23 @@ import {
   HomeSectionPreferences,
   loadHomeSectionPreferences,
 } from "@/utils/homeSections";
-import { formatStockDate,
- getExpiringSoonGroups } from "@/utils/stock";
-import { Feather } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { getHomeTargetProgress } from "@/utils/salesTarget";
+import { formatStockDate, getExpiringSoonGroups } from "@/utils/stock";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Haptics from "expo-haptics";
-import { Href,
- router,
- useFocusEffect } from "expo-router";
-import React,
- { useCallback,
- useEffect,
- useMemo,
- useRef,
- useState } from "react";
+import { Href, router, useFocusEffect } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Platform,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  RefreshControl,
   ScrollView,
-  StyleSheet,
-  TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { Text } from "@/components/ScaledText";
-
-const REMINDED_IDS_KEY = "order_dost_delivery_reminded_ids_v1";
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 function fmtRs(n: number): string {
   return `Rs ${Math.round(n).toLocaleString("en-PK")}`;
@@ -52,22 +44,225 @@ function formatTodayDate(): string {
   });
 }
 
-export default function WelcomeScreen() {
-  const { colors, isDark } = useTheme();
-  const { data, drafts, welcomeSummary, recalculateWelcomeSummary } = useAppData();
-  const { batches } = useStock();
-  const tabBarHeight = useBottomTabBarHeight();
-  const headerTopPad = Platform.OS === "web" ? 16 : 8;
-  const tabBarClearance = tabBarHeight + 24;
+interface ThemeTokens {
+  background: string;
+  surface: string;
+  surfaceInner: string;
+  border: string;
+  divider: string;
+  cardBorderWidth: number;
+  cardRadius: number;
+  primaryAccent: string;
+  primaryAccentText: string;
+  secondaryAccent: string;
+  secondaryPillBg: string;
+  secondaryText: string;
+  heroAccent: string;
+  heroTintBg: string;
+  success: string;
+  successTintBg: string;
+  primaryText: string;
+  mutedText: string;
+  iconBoxBg: string;
+  warning: string;
+  warningTintBg: string;
+  danger: string;
+  dangerTintBg: string;
+  sectionHeading: string;
+  cardShadow: string;
+}
 
-  const [remindedIds, setRemindedIds] = useState<string[]>([]);
-  const [remindedLoaded, setRemindedLoaded] = useState(false);
+const DARK_TOKENS: ThemeTokens = {
+  background: "#101522",
+  surface: "#212838",
+  surfaceInner: "#181F2E",
+  border: "rgba(255,255,255,0.1)",
+  divider: "rgba(255,255,255,0.08)",
+  cardBorderWidth: 1,
+  cardRadius: 22,
+  primaryAccent: "#FFB800",
+  primaryAccentText: "#0B1120",
+  secondaryAccent: "#38BDF8",
+  secondaryPillBg: "#2B384E",
+  secondaryText: "#38BDF8",
+  heroAccent: "#10B981",
+  heroTintBg: "#0D2B26",
+  success: "#10B981",
+  successTintBg: "#0D2B26",
+  primaryText: "#FFFFFF",
+  mutedText: "#94A3B8",
+  iconBoxBg: "#252D3F",
+  warning: "#F59E0B",
+  warningTintBg: "#2B2110",
+  danger: "#F0625D",
+  dangerTintBg: "#2C1418",
+  sectionHeading: "#64C8E8",
+  cardShadow: "0 6px 14px rgba(0, 0, 0, 0.28)",
+};
+
+const LIGHT_TOKENS: ThemeTokens = {
+  background: "#FFF9EF",
+  surface: "#FFFFFF",
+  surfaceInner: "#FFF9EF",
+  border: "#FFFFFF",
+  divider: "#FFF1E5",
+  cardBorderWidth: 1.5,
+  cardRadius: 22,
+  primaryAccent: "#FFB800",
+  primaryAccentText: "#141B2D",
+  secondaryAccent: "#C2410C",
+  secondaryPillBg: "#FFF1E5",
+  secondaryText: "#C2410C",
+  heroAccent: "#C2410C",
+  heroTintBg: "#FFF1E5",
+  success: "#16A34A",
+  successTintBg: "#DCFCE7",
+  primaryText: "#141B2D",
+  mutedText: "#5A6582",
+  iconBoxBg: "#FFFFFF",
+  warning: "#C2410C",
+  warningTintBg: "#FFF1E5",
+  danger: "#DC2626",
+  dangerTintBg: "#FEE2E2",
+  sectionHeading: "#C2410C",
+  cardShadow: "0 6px 14px rgba(46, 58, 89, 0.06)",
+};
+
+interface PlatformIconProps {
+  sfName: string;
+  mdName: React.ComponentProps<typeof MaterialIcons>["name"];
+  size: number;
+  color: string;
+  glow?: boolean;
+  glowColor?: string;
+  glowRadius?: number;
+}
+
+function PlatformIcon({
+  sfName,
+  mdName,
+  size,
+  color,
+  glow,
+  glowColor = "rgba(130,170,255,0.45)",
+  glowRadius = 8,
+}: PlatformIconProps) {
+  if (process.env.EXPO_OS === "ios") {
+    return (
+      <SymbolView
+        name={sfName as any}
+        size={size}
+        tintColor={color}
+        style={[
+          { width: size, height: size },
+          glow && {
+            shadowColor: glowColor,
+            shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 1,
+            shadowRadius: glowRadius,
+          },
+        ]}
+      />
+    );
+  }
+  return (
+    <MaterialIcons
+      name={mdName}
+      size={size}
+      color={color}
+      style={
+        glow
+          ? {
+              textShadowColor: glowColor,
+              textShadowOffset: { width: 0, height: 0 },
+              textShadowRadius: glowRadius,
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+interface NotificationBadgeProps {
+  count: number;
+  backgroundColor: string;
+  textColor: string;
+}
+
+function NotificationBadge({
+  count,
+  backgroundColor,
+  textColor,
+}: NotificationBadgeProps) {
+  if (count <= 0) return null;
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: -6,
+        right: -6,
+        minWidth: 24,
+        height: 22,
+        borderRadius: 12,
+        paddingHorizontal: 6,
+        backgroundColor,
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 20,
+        elevation: 10,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 12,
+          fontFamily: "Inter_700Bold",
+          color: textColor,
+          fontVariant: ["tabular-nums"],
+          textAlign: "center",
+          lineHeight: 14,
+        }}
+        numberOfLines={1}
+      >
+        {count > 99 ? "99+" : count}
+      </Text>
+    </View>
+  );
+}
+
+const CAROUSEL_SECTION_IDS = new Set<HomeSectionId>([
+  "total_purchased",
+  "abs_snapshot",
+  "credit_snapshot",
+  "expiring_soon",
+]);
+
+const BUSINESS_SECTION_IDS = new Set<HomeSectionId>([
+  "expiring_soon",
+  "total_purchased",
+  "abs_snapshot",
+  "credit_snapshot",
+  "products_not_received",
+  "warehouse_unavailable",
+]);
+
+export default function WelcomeScreen() {
+  const { isDark } = useTheme();
+  const t = isDark ? DARK_TOKENS : LIGHT_TOKENS;
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const { data, welcomeSummary, recalculateWelcomeSummary } = useAppData();
+  const { targetsByYear } = useSalesTargets();
+  const { batches } = useStock();
+
   const [refreshedNotice, setRefreshedNotice] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sectionPreferences, setSectionPreferences] =
     useState<HomeSectionPreferences>(getDefaultHomeSectionPreferences);
   const sectionVisibility = sectionPreferences.visibility;
   const [showAllExpiring, setShowAllExpiring] = useState(false);
+  const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
 
   const refreshSectionPreferences = useCallback(() => {
     loadHomeSectionPreferences().then(setSectionPreferences);
@@ -75,6 +270,9 @@ export default function WelcomeScreen() {
 
   useEffect(() => {
     refreshSectionPreferences();
+    return () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
   }, [refreshSectionPreferences]);
 
   useFocusEffect(
@@ -84,78 +282,36 @@ export default function WelcomeScreen() {
   );
 
   const allSectionsHidden = useMemo(
-    () => HOME_SECTIONS.every((s) => !sectionVisibility[s.id]),
+    () =>
+      HOME_SECTIONS.every(
+        (s) =>
+          s.id === "order_overview_refresh" ||
+          s.id === "delivery_reminder" ||
+          !sectionVisibility[s.id]
+      ),
     [sectionVisibility]
   );
 
-  useEffect(() => {
-    AsyncStorage.getItem(REMINDED_IDS_KEY)
-      .then((raw) => {
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) setRemindedIds(parsed);
-          } catch {}
-        }
-      })
-      .finally(() => setRemindedLoaded(true));
-
-    return () => {
-      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-    };
-  }, []);
-
-  const markOrdersReminded = useCallback((ids: string[]) => {
-    if (ids.length === 0) return;
-    setRemindedIds((prev) => {
-      const merged = Array.from(new Set([...prev, ...ids]));
-      AsyncStorage.setItem(REMINDED_IDS_KEY, JSON.stringify(merged)).catch(() => {});
-      return merged;
-    });
-  }, []);
-
-  // All active (non-superseded) unchecked sent orders (oldest first)
+  // All active (non-superseded) unchecked sent orders (latest first)
   const uncheckedOrders = useMemo(() => {
     return data.orders
       .filter((o) => !o.deliveryCheck && !isOrderSuperseded(o, data.orders))
-      .sort((a, b) => a.date.localeCompare(b.date));
+      .sort((a, b) => b.date.localeCompare(a.date));
   }, [data.orders]);
 
-  // Confirmed (non-superseded) orders whose delivery is not verified yet (oldest first)
+  // Confirmed (non-superseded) orders whose delivery is not verified yet (latest first)
   const uncheckedConfirmedOrders = useMemo(() => {
     return data.orders
       .filter((o) => !o.deliveryCheck && !isOrderSuperseded(o, data.orders))
-      .sort((a, b) => a.date.localeCompare(b.date));
+      .sort((a, b) => b.date.localeCompare(a.date));
   }, [data.orders]);
-
-  // Overdue (> 1 day) unchecked orders not yet reminded
-  const overdueUnremindedOrders = useMemo(() => {
-    if (!remindedLoaded) return [];
-    const now = Date.now();
-    const remindedSet = new Set(remindedIds);
-    return uncheckedOrders.filter((o) => {
-      if (remindedSet.has(o.id)) return false;
-      const t = new Date(o.date).getTime();
-      return !isNaN(t) && now - t > ONE_DAY_MS;
-    });
-  }, [uncheckedOrders, remindedIds, remindedLoaded]);
-
-  const handleCheckReminderNow = () => {
-    if (overdueUnremindedOrders.length === 0) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    markOrdersReminded(overdueUnremindedOrders.map((o) => o.id));
-    router.push("/delivery-check");
-  };
-
-  const handleDismissReminder = () => {
-    Haptics.selectionAsync();
-    markOrdersReminded(overdueUnremindedOrders.map((o) => o.id));
-  };
 
   const handleRefresh = () => {
     Haptics.selectionAsync();
+    setIsRefreshing(true);
     recalculateWelcomeSummary();
     setRefreshedNotice(true);
+    setTimeout(() => setIsRefreshing(false), 300);
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     refreshTimerRef.current = setTimeout(() => setRefreshedNotice(false), 1800);
   };
@@ -174,25 +330,22 @@ export default function WelcomeScreen() {
     router.push("/delivery-check");
   };
 
-  const isAllDeliveredOk = welcomeSummary.lastNotDeliveredText === "All delivered OK";
-  const isNoUnavailable = welcomeSummary.lastNotAvailableText === "No unavailable products";
+  const alertStates = useMemo(
+    () => getHomeAlertStates(welcomeSummary),
+    [welcomeSummary]
+  );
 
   const expiringGroups = useMemo(() => getExpiringSoonGroups(batches), [batches]);
-  const redExpiryCount = useMemo(
+  const expiringUnder120Count = useMemo(
     () =>
       expiringGroups.dated.filter(
-        (x) => x.status.state === "expired" || x.status.state === "urgent"
+        (x) => x.status.daysRemaining !== null && x.status.daysRemaining < 120
       ).length,
     [expiringGroups.dated]
   );
-  const yellowExpiryCount = useMemo(
-    () => expiringGroups.dated.filter((x) => x.status.state === "warning").length,
-    [expiringGroups.dated]
-  );
-  const greenExpiryCount = useMemo(
-    () => expiringGroups.dated.filter((x) => x.status.state === "good").length,
-    [expiringGroups.dated]
-  );
+  const expiringSummaryText = `${expiringUnder120Count} ${
+    expiringUnder120Count <= 1 ? "batch" : "batches"
+  } expiring under 120 days`;
   const visibleDatedExpiry = showAllExpiring
     ? expiringGroups.dated
     : expiringGroups.dated.slice(0, 3);
@@ -210,1022 +363,2206 @@ export default function WelcomeScreen() {
     [data.orders]
   );
 
+  const homeTargetProgress = useMemo(
+    () => getHomeTargetProgress(data.orders, targetsByYear),
+    [data.orders, targetsByYear]
+  );
+
   const visibleOrder = useMemo(
     () => sectionPreferences.order.filter((id) => sectionVisibility[id]),
     [sectionPreferences.order, sectionVisibility]
   );
 
-  const productsAlertIdx = visibleOrder.indexOf("products_not_received");
-  const warehouseAlertIdx = visibleOrder.indexOf("warehouse_unavailable");
-  const showBothAlertsCombinedOk =
-    isAllDeliveredOk &&
-    isNoUnavailable &&
-    productsAlertIdx !== -1 &&
-    warehouseAlertIdx !== -1 &&
-    Math.abs(productsAlertIdx - warehouseAlertIdx) === 1;
-  const combinedOkAnchorId: HomeSectionId =
-    productsAlertIdx <= warehouseAlertIdx
-      ? "products_not_received"
-      : "warehouse_unavailable";
+  const visibleCarouselIds = useMemo(
+    () => visibleOrder.filter((id) => CAROUSEL_SECTION_IDS.has(id)),
+    [visibleOrder]
+  );
+
+  useEffect(() => {
+    if (activeCarouselIndex >= visibleCarouselIds.length && visibleCarouselIds.length > 0) {
+      setActiveCarouselIndex(0);
+    }
+  }, [activeCarouselIndex, visibleCarouselIds.length]);
+
   const showRefreshInHeader =
     sectionVisibility.order_overview_refresh &&
     sectionPreferences.order[0] === "order_overview_refresh";
 
-  return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Top Purple Header with Date & Inline Refresh */}
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Order Dost</Text>
-            <Text style={styles.headerSubtitle}>Welcome, Dealer</Text>
+  // Easypaisa-style horizontal carousel sizing (~85% of screen with right-edge peek)
+  const carouselCardWidth = Math.round(windowWidth * 0.85);
+  const carouselCardGap = 12;
+  const carouselSnapInterval = carouselCardWidth + carouselCardGap;
+  const carouselCardHeight = 340;
+
+  const handleCarouselScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const x = e.nativeEvent.contentOffset.x;
+      const idx = Math.round(x / carouselSnapInterval);
+      const clamped = Math.max(0, Math.min(idx, Math.max(0, visibleCarouselIds.length - 1)));
+      if (clamped !== activeCarouselIndex) {
+        setActiveCarouselIndex(clamped);
+      }
+    },
+    [carouselSnapInterval, visibleCarouselIds.length, activeCarouselIndex]
+  );
+
+  const hasDueDeliveries = uncheckedOrders.length > 0;
+
+  const quickActionTiles: {
+    key: string;
+    label: string;
+    sfName: string;
+    mdName: React.ComponentProps<typeof MaterialIcons>["name"];
+    onPress: () => void;
+    highlightBlue?: boolean;
+    badgeCount?: number;
+    badgeBg?: string;
+    badgeText?: string;
+  }[] = [
+    {
+      key: "check_delivery",
+      label: "Check Delivery",
+      sfName: "checkmark.square",
+      mdName: "check-box",
+      onPress: handleQuickCheckDelivery,
+      highlightBlue: hasDueDeliveries,
+      badgeCount: uncheckedOrders.length,
+      badgeBg: isDark ? "#F0625D" : "#EF5350",
+      badgeText: "#FFFFFF",
+    },
+    {
+      key: "drafts_sms",
+      label: "Drafts & SMS",
+      sfName: "text.bubble",
+      mdName: "sms",
+      onPress: () => {
+        Haptics.selectionAsync();
+        router.push({
+          pathname: "/(tabs)/archive",
+          params: { tab: "drafts" },
+        });
+      },
+    },
+    {
+      key: "products",
+      label: "Products",
+      sfName: "shippingbox",
+      mdName: "inventory-2",
+      onPress: () => {
+        Haptics.selectionAsync();
+        router.push("/settings/products");
+      },
+    },
+    {
+      key: "category_manager",
+      label: "Category Manager",
+      sfName: "folder",
+      mdName: "category",
+      onPress: () => {
+        Haptics.selectionAsync();
+        router.push("/settings/categories");
+      },
+    },
+    {
+      key: "abs_policies",
+      label: "ABS Policies",
+      sfName: "doc.text",
+      mdName: "description",
+      onPress: () => {
+        Haptics.selectionAsync();
+        router.push("/settings/abs");
+      },
+      badgeCount: absSnapshotItems.length,
+      badgeBg: isDark ? "#29B6F6" : "#FF7A00",
+      badgeText: "#FFFFFF",
+    },
+    {
+      key: "reports",
+      label: "Reports",
+      sfName: "chart.bar",
+      mdName: "bar-chart",
+      onPress: () => {
+        Haptics.selectionAsync();
+        router.push("/reports" as Href);
+      },
+    },
+    {
+      key: "old_orders",
+      label: "Old Orders",
+      sfName: "clock",
+      mdName: "history",
+      onPress: () => {
+        Haptics.selectionAsync();
+        router.push("/(tabs)/archive");
+      },
+    },
+    {
+      key: "stock_manager",
+      label: "Stock Manager",
+      sfName: "archivebox",
+      mdName: "warehouse",
+      onPress: () => {
+        Haptics.selectionAsync();
+        router.push("/stock" as Href);
+      },
+    },
+  ];
+
+  const renderCarouselCard = (sectionId: HomeSectionId) => {
+    if (sectionId === "total_purchased") {
+      const targetBarGradient = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
+      const renderTargetBlock = (
+        label: string,
+        targetVal: number,
+        achievedVal: number,
+        remainingVal: number,
+        percentVal: number | null,
+        barPercentVal: number
+      ) => (
+        <View
+          style={{
+            backgroundColor: t.surfaceInner,
+            borderRadius: 12,
+            borderCurve: "continuous",
+            padding: 10,
+            gap: 6,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 11.5,
+                fontFamily: "Inter_700Bold",
+                color: t.primaryText,
+              }}
+            >
+              {label}
+            </Text>
+            <Text
+              style={{
+                fontSize: 11.5,
+                fontFamily: "Inter_700Bold",
+                color: t.sectionHeading,
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {percentVal ?? 0}%
+            </Text>
           </View>
-          <View style={styles.headerRight}>
-            <View style={styles.headerDateBox}>
-              <Text style={styles.headerDateText}>{formatTodayDate()}</Text>
-            </View>
-            {showRefreshInHeader && (
-              <TouchableOpacity
-                onPress={handleRefresh}
-                style={styles.headerRefreshBtn}
-                activeOpacity={0.8}
-                accessibilityLabel="Refresh Overview"
-              >
-                <Feather
-                  name={refreshedNotice ? "check" : "refresh-cw"}
-                  size={16}
-                  color={refreshedNotice ? "#F9E219" : "#fff"}
-                />
-              </TouchableOpacity>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 6 }}>
+            <Text
+              selectable
+              style={{
+                flex: 1,
+                fontSize: 10.5,
+                fontFamily: "Inter_600SemiBold",
+                color: t.mutedText,
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              Target: {fmtRs(targetVal)}
+            </Text>
+            <Text
+              selectable
+              style={{
+                flex: 1,
+                fontSize: 10.5,
+                fontFamily: "Inter_600SemiBold",
+                color: t.success,
+                textAlign: "center",
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              Achieved: {fmtRs(achievedVal)}
+            </Text>
+            <Text
+              selectable
+              style={{
+                flex: 1,
+                fontSize: 10.5,
+                fontFamily: "Inter_600SemiBold",
+                color: remainingVal > 0 ? t.danger : t.success,
+                textAlign: "right",
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              Remaining: {fmtRs(remainingVal)}
+            </Text>
+          </View>
+          <View
+            style={{
+              height: 6,
+              borderRadius: 999,
+              backgroundColor: t.divider,
+              overflow: "hidden",
+            }}
+          >
+            {barPercentVal > 0 && (
+              <View
+                style={{
+                  width: `${barPercentVal}%`,
+                  height: "100%",
+                  borderRadius: 999,
+                  backgroundColor: "#FF7A00",
+                  ...(process.env.EXPO_OS === "web"
+                    ? ({ backgroundImage: targetBarGradient } as object)
+                    : ({ experimental_backgroundImage: targetBarGradient } as object)),
+                }}
+              />
             )}
           </View>
         </View>
-      </View>
+      );
 
-      <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarClearance }]}
-        showsVerticalScrollIndicator={false}
-      >
-        {(() => {
-          const sectionNodes: Record<HomeSectionId, React.ReactNode> = {
-            order_overview_refresh: showRefreshInHeader ? null : (
-              <View
-                style={[
-                  styles.overviewStrip,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-              >
-                <View>
-                  <Text style={[styles.overviewStripTitle, { color: colors.foreground }]}>
-                    Order Overview
-                  </Text>
-                  <Text style={[styles.overviewStripSub, { color: colors.mutedForeground }]}>
-                    {data.orders.length} archived {data.orders.length === 1 ? "order" : "orders"}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  onPress={handleRefresh}
-                  style={[
-                    styles.overviewRefreshBtn,
-                    {
-                      backgroundColor: refreshedNotice
-                        ? "#4f7942"
-                        : `${colors.primaryText}1F`,
-                      borderColor: refreshedNotice ? "#4f7942" : `${colors.primaryText}50`,
-                    },
-                  ]}
-                  activeOpacity={0.8}
-                  accessibilityLabel="Refresh Overview"
-                >
-                  <Feather
-                    name={refreshedNotice ? "check" : "refresh-cw"}
-                    size={14}
-                    color={refreshedNotice ? "#fff" : colors.primaryText}
-                  />
-                  <Text
-                    style={[
-                      styles.overviewRefreshText,
-                      { color: refreshedNotice ? "#fff" : colors.primaryText },
-                    ]}
-                  >
-                    {refreshedNotice ? "Updated" : "Refresh"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ),
-            quick_actions: (
-          <View style={styles.heroSection}>
-            <Text style={[styles.sectionHeading, { color: colors.mutedForeground }]}>
-              QUICK ACTIONS
-            </Text>
-            {/* Full-Width Accent Yellow Hero CTA */}
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                router.push("/(tabs)");
+      const renderSetTargetButton = () => (
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.push("/sales-target");
+          }}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            borderRadius: 12,
+            borderCurve: "continuous",
+            paddingHorizontal: 12,
+            paddingVertical: 11,
+            backgroundColor: t.secondaryPillBg,
+            transform: [{ scale: pressed ? 0.98 : 1 }],
+          })}
+        >
+          <PlatformIcon
+            sfName="target"
+            mdName="track-changes"
+            size={16}
+            color={t.secondaryText}
+          />
+          <Text
+            style={{
+              fontSize: 12.5,
+              fontFamily: "Inter_700Bold",
+              color: t.secondaryText,
+            }}
+          >
+            No Target Set — Tap to Set Target
+          </Text>
+        </Pressable>
+      );
+
+      return (
+        <View
+          key="total_purchased"
+          style={{
+            width: carouselCardWidth,
+            height: carouselCardHeight,
+            backgroundColor: t.surface,
+            borderRadius: t.cardRadius,
+            borderCurve: "continuous",
+            borderWidth: t.cardBorderWidth,
+            borderColor: t.border,
+            padding: 16,
+            gap: 10,
+            justifyContent: "space-between",
+            boxShadow: t.cardShadow,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                borderCurve: "continuous",
+                backgroundColor: t.heroTintBg,
+                alignItems: "center",
+                justifyContent: "center",
               }}
-              style={[styles.heroOrderBtn, { backgroundColor: colors.accent }]}
-              activeOpacity={0.85}
             >
-              <View style={styles.heroPlusCircle}>
-                <Feather name="plus" size={18} color="#F9E219" />
-              </View>
+              <PlatformIcon
+                sfName="chart.line.uptrend.xyaxis"
+                mdName="trending-up"
+                size={18}
+                color={t.heroAccent}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
               <Text
-                style={styles.heroOrderText}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                adjustsFontSizeToFit={false}
-              >
-                New Order &amp; SMS
-              </Text>
-            </TouchableOpacity>
-
-            {/* 2x3 Quick Actions Equal Box Grid */}
-            <View style={styles.quickGrid}>
-              {/* Row 1: Check Delivery | Drafts & SMS */}
-              <View style={styles.quickRow}>
-                <TouchableOpacity
-                  onPress={handleQuickCheckDelivery}
-                  style={[
-                    styles.quickActionBox,
-                    { backgroundColor: "#4f7942", borderColor: "#4f7942" },
-                  ]}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.quickBoxLeft}>
-                    <Feather name="check-square" size={20} color="#FFFFFF" />
-                    <Text
-                      style={[styles.quickBoxText, { color: "#FFFFFF" }]}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      adjustsFontSizeToFit={false}
-                    >
-                      Check Delivery
-                    </Text>
-                  </View>
-                  {uncheckedOrders.length > 0 && (
-                    <View style={styles.dueBadge}>
-                      <Text style={styles.dueBadgeText} numberOfLines={1}>
-                        {uncheckedOrders.length} Due
-                      </Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push({ pathname: "/(tabs)/archive", params: { tab: "drafts" } });
-                  }}
-                  style={[
-                    styles.quickActionBox,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: isDark ? "#9C4CA6" : "#7A2B83",
-                      borderWidth: 1.5,
-                    },
-                  ]}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.quickBoxLeft}>
-                    <Feather name="message-square" size={20} color={colors.primaryText} />
-                    <Text
-                      style={[styles.quickBoxText, { color: colors.primaryText }]}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      adjustsFontSizeToFit={false}
-                    >
-                      Drafts &amp; SMS
-                    </Text>
-                  </View>
-                  {drafts.length > 0 && (
-                    <View
-                      style={[
-                        styles.draftsCountBadge,
-                        { backgroundColor: isDark ? "#D48CE0" : "#7A2B83" },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.draftsCountText,
-                          { color: isDark ? "#17141D" : "#FFFFFF" },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {drafts.length} Saved
-                      </Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {/* Row 2: Products | ABS Policies */}
-              <View style={styles.quickRow}>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/settings/products");
-                  }}
-                  style={[
-                    styles.quickActionBox,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.quickBoxLeft}>
-                    <Feather name="box" size={20} color={colors.foreground} />
-                    <Text
-                      style={[styles.quickBoxText, { color: colors.foreground }]}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      adjustsFontSizeToFit={false}
-                    >
-                      Products
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/settings/abs");
-                  }}
-                  style={[
-                    styles.quickActionBox,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.quickBoxLeft}>
-                    <Feather name="file-text" size={20} color={colors.foreground} />
-                    <Text
-                      style={[styles.quickBoxText, { color: colors.foreground }]}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      adjustsFontSizeToFit={false}
-                    >
-                      ABS Policies
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-
-              {/* Row 3: Reports | Old Orders */}
-              <View style={styles.quickRow}>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/order-report");
-                  }}
-                  style={[
-                    styles.quickActionBox,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.quickBoxLeft}>
-                    <Feather name="bar-chart-2" size={20} color={colors.foreground} />
-                    <Text
-                      style={[styles.quickBoxText, { color: colors.foreground }]}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      adjustsFontSizeToFit={false}
-                    >
-                      Reports
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/(tabs)/archive");
-                  }}
-                  style={[
-                    styles.quickActionBox,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.quickBoxLeft}>
-                    <Feather name="clock" size={20} color={colors.foreground} />
-                    <Text
-                      style={[styles.quickBoxText, { color: colors.foreground }]}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      adjustsFontSizeToFit={false}
-                    >
-                      Old Orders
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-            ),
-            delivery_reminder:
-              overdueUnremindedOrders.length > 0 ? (
-          <View style={[styles.reminderCard, { borderColor: colors.destructive }]}>
-            <View style={styles.reminderTopRow}>
-              <View style={styles.reminderIconWrap}>
-                <Feather name="bell" size={18} color="#fff" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.reminderTitle}>
-                  {overdueUnremindedOrders.length}{" "}
-                  {overdueUnremindedOrders.length === 1 ? "Order" : "Orders"} Delivery Not Checked
-                </Text>
-                <Text style={styles.reminderSub}>
-                  Older than 1 day — verify received stock now
-                </Text>
-              </View>
-              <TouchableOpacity onPress={handleDismissReminder} style={styles.reminderDismissBtn}>
-                <Feather name="x" size={16} color="#FFFFFFBB" />
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity
-              onPress={handleCheckReminderNow}
-              style={styles.checkNowBtn}
-              activeOpacity={0.85}
-            >
-              <Feather name="check-square" size={15} color="#dc2626" />
-              <Text style={styles.checkNowBtnText}>Check Now</Text>
-            </TouchableOpacity>
-          </View>
-              ) : null,
-            expiring_soon: (
-          <View
-            style={[
-              styles.expiryCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.expiryHeaderRow}>
-              <View style={styles.expiryTitleWrap}>
-                <View style={[styles.expiryIconBox, { backgroundColor: `${colors.primaryText}20` }]}>
-                  <Feather name="clock" size={18} color={colors.primaryText} />
-                </View>
-                <View>
-                  <Text style={[styles.expiryCardTitle, { color: colors.foreground }]}>
-                    Expiring Soon
-                  </Text>
-                  <Text style={[styles.expiryCardSub, { color: colors.mutedForeground }]}>
-                    Sorted by nearest expiry first
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push("/stock" as Href);
+                style={{
+                  fontSize: 16,
+                  fontFamily: "Inter_700Bold",
+                  color: t.primaryText,
                 }}
-                style={[styles.openStockPill, { backgroundColor: `${colors.primaryText}20` }]}
               >
-                <Text style={[styles.openStockPillText, { color: colors.primaryText }]}>
-                  Open Stock
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {expiringGroups.dated.length === 0 && expiringGroups.notEntered.length === 0 ? (
-              <Text style={[styles.expiryEmptyText, { color: colors.mutedForeground }]}>
-                No active stock batches yet.
-              </Text>
-            ) : (
-              <>
-                <View style={styles.expiryCountsRow}>
-                  <View style={[styles.countPill, { backgroundColor: "#ef444422" }]}>
-                    <Text style={[styles.countPillText, { color: "#ef4444" }]}>
-                      Exp/30d: {redExpiryCount}
-                    </Text>
-                  </View>
-                  <View style={[styles.countPill, { backgroundColor: "#F9E21933" }]}>
-                    <Text style={[styles.countPillText, { color: colors.amberText }]}>
-                      31-90d: {yellowExpiryCount}
-                    </Text>
-                  </View>
-                  <View style={[styles.countPill, { backgroundColor: `${colors.successText}22` }]}>
-                    <Text style={[styles.countPillText, { color: colors.successText }]}>
-                      90+d: {greenExpiryCount}
-                    </Text>
-                  </View>
-                </View>
-
-                {visibleDatedExpiry.map(({ batch, status }) => (
-                  <TouchableOpacity
-                    key={batch.id}
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      router.push("/stock" as Href);
-                    }}
-                    style={[
-                      styles.expiryRow,
-                      { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                    ]}
-                    activeOpacity={0.8}
-                  >
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text
-                        style={[styles.expiryProductName, { color: colors.foreground }]}
-                        numberOfLines={1}
-                      >
-                        {batch.productName}
-                      </Text>
-                      <Text style={[styles.expiryBatchMeta, { color: colors.mutedForeground }]}>
-                        {batch.batchNo} · {batch.quantityRemaining} ctns · Exp:{" "}
-                        {formatStockDate(batch.expiryDate)}
-                      </Text>
-                    </View>
-                    <View style={[styles.expiryBadge, { backgroundColor: status.bgColor }]}>
-                      <Text style={[styles.expiryBadgeText, { color: status.color }]}>
-                        {status.label}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-
-                {/* Separate Grey Section: Expiry Not Entered */}
-                {expiringGroups.notEntered.length > 0 && (
-                  <View
-                    style={[
-                      styles.noExpirySection,
-                      { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                    ]}
-                  >
-                    <Text style={[styles.noExpirySectionTitle, { color: colors.mutedForeground }]}>
-                      EXPIRY NOT ENTERED ({expiringGroups.notEntered.length})
-                    </Text>
-                    {visibleNoExpiry.map(({ batch }) => (
-                      <TouchableOpacity
-                        key={batch.id}
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          router.push("/stock" as Href);
-                        }}
-                        style={styles.noExpiryRow}
-                        activeOpacity={0.8}
-                      >
-                        <Text
-                          style={[styles.noExpiryProduct, { color: colors.foreground }]}
-                          numberOfLines={1}
-                        >
-                          {batch.productName} ({batch.batchNo})
-                        </Text>
-                        <Text style={[styles.noExpiryQty, { color: colors.mutedForeground }]}>
-                          {batch.quantityRemaining} ctns
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-
-                {(expiringGroups.dated.length > 3 ||
-                  expiringGroups.notEntered.length > 2) && (
-                  <TouchableOpacity
-                    onPress={() => setShowAllExpiring((v) => !v)}
-                    style={styles.toggleExpiryBtn}
-                  >
-                    <Text style={[styles.toggleExpiryText, { color: colors.primaryText }]}>
-                      {showAllExpiring ? "Show Less" : "Show All Batches"}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </>
-            )}
-          </View>
-            ),
-            total_purchased: (
-          <View
-            style={[
-              styles.purchasedM3Card,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.purchasedHeaderRow}>
-              <View style={[styles.purchasedIconBox, { backgroundColor: `${colors.successText}22` }]}>
-                <Feather name="trending-up" size={18} color={colors.successText} />
-              </View>
-              <Text style={[styles.purchasedCardTitle, { color: colors.foreground }]}>
                 Total Purchased
               </Text>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_500Medium",
+                  color: t.mutedText,
+                }}
+              >
+                Purchase volume &amp; target progress
+              </Text>
             </View>
+          </View>
 
-            <View style={styles.purchasedSplitRow}>
-              <View style={styles.purchasedMetricCol}>
-                <Text style={[styles.purchasedMetricLabel, { color: colors.mutedForeground }]}>
+          <ScrollView
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ gap: 10, paddingBottom: 2 }}
+          >
+            <View style={{ gap: 8 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: "Inter_500Medium",
+                    color: t.mutedText,
+                  }}
+                >
                   This Month
                 </Text>
-                <Text style={[styles.purchasedMetricVal, { color: colors.foreground }]}>
+                <Text
+                  selectable
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                  style={{
+                    flexShrink: 1,
+                    textAlign: "right",
+                    fontSize: 18,
+                    fontFamily: "Inter_700Bold",
+                    color: t.primaryText,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
                   {fmtRs(welcomeSummary.purchasedThisMonth)}
                 </Text>
               </View>
-              <View style={[styles.purchasedVertDivider, { backgroundColor: colors.border }]} />
-              <View style={styles.purchasedMetricCol}>
-                <Text style={[styles.purchasedMetricLabel, { color: colors.mutedForeground }]}>
+
+              <View
+                style={{
+                  height: 1,
+                  backgroundColor: t.divider,
+                }}
+              />
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: "Inter_500Medium",
+                    color: t.mutedText,
+                  }}
+                >
                   This Year
                 </Text>
-                <Text style={[styles.purchasedMetricVal, { color: colors.successText }]}>
+                <Text
+                  selectable
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                  style={{
+                    flexShrink: 1,
+                    textAlign: "right",
+                    fontSize: 18,
+                    fontFamily: "Inter_700Bold",
+                    color: t.heroAccent,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
                   {fmtRs(welcomeSummary.purchasedThisYear)}
                 </Text>
               </View>
             </View>
 
-            {uncheckedConfirmedOrders.length > 0 ? (
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push("/delivery-check");
-                }}
-                style={[
-                  styles.verifyStripBtn,
-                  { backgroundColor: isDark ? "#FBBF2418" : "#EA580C12" },
-                ]}
-                activeOpacity={0.75}
-              >
-                <Feather name="alert-triangle" size={14} color={colors.amberText} />
-                <Text style={[styles.verifyStripText, { color: colors.foreground }]}>
-                  {uncheckedConfirmedOrders.length}{" "}
-                  {uncheckedConfirmedOrders.length === 1 ? "order" : "orders"} delivery not verified
-                </Text>
-                <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
-              </TouchableOpacity>
+            {/* Sales Target Section */}
+            {!homeTargetProgress.hasYearTarget && !homeTargetProgress.hasMonthTarget ? (
+              renderSetTargetButton()
             ) : (
-              <View
-                style={[
-                  styles.verifyStripBtn,
-                  { backgroundColor: `${colors.successText}18` },
-                ]}
-              >
-                <Feather name="check-circle" size={14} color={colors.successText} />
-                <Text style={[styles.verifyStripText, { color: colors.successText }]}>
-                  All deliveries verified
-                </Text>
+              <View style={{ gap: 8 }}>
+                {homeTargetProgress.hasMonthTarget
+                  ? renderTargetBlock(
+                      "This Month Target",
+                      homeTargetProgress.monthTarget,
+                      homeTargetProgress.monthAchieved,
+                      homeTargetProgress.monthRemaining,
+                      homeTargetProgress.monthPercent,
+                      homeTargetProgress.monthBarPercent
+                    )
+                  : renderSetTargetButton()}
+
+                {homeTargetProgress.hasYearTarget &&
+                  renderTargetBlock(
+                    "This Year Target",
+                    homeTargetProgress.yearTarget,
+                    homeTargetProgress.yearAchieved,
+                    homeTargetProgress.yearRemaining,
+                    homeTargetProgress.yearPercent,
+                    homeTargetProgress.yearBarPercent
+                  )}
               </View>
             )}
-          </View>
-            ),
-            abs_snapshot: (
-          <TouchableOpacity
+          </ScrollView>
+
+          {uncheckedConfirmedOrders.length > 0 ? (
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                router.push("/delivery-check");
+              }}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                borderRadius: 12,
+                borderCurve: "continuous",
+                paddingHorizontal: 12,
+                paddingVertical: 11,
+                backgroundColor: t.warningTintBg,
+                opacity: pressed ? 0.8 : 1,
+              })}
+            >
+              <PlatformIcon
+                sfName="exclamationmark.triangle"
+                mdName="warning"
+                size={15}
+                color={t.warning}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: 12,
+                  fontFamily: "Inter_600SemiBold",
+                  color: t.primaryText,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {uncheckedConfirmedOrders.length}{" "}
+                {uncheckedConfirmedOrders.length === 1 ? "order" : "orders"}{" "}
+                delivery not verified
+              </Text>
+              <PlatformIcon
+                sfName="chevron.right"
+                mdName="chevron-right"
+                size={15}
+                color={t.mutedText}
+              />
+            </Pressable>
+          ) : (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                borderRadius: 12,
+                borderCurve: "continuous",
+                paddingHorizontal: 12,
+                paddingVertical: 11,
+                backgroundColor: t.successTintBg,
+              }}
+            >
+              <PlatformIcon
+                sfName="checkmark.circle"
+                mdName="check-circle"
+                size={15}
+                color={t.success}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: 12,
+                  fontFamily: "Inter_600SemiBold",
+                  color: t.success,
+                }}
+              >
+                All deliveries verified
+              </Text>
+            </View>
+          )}
+        </View>
+      );
+    }
+
+    if (sectionId === "abs_snapshot") {
+      return (
+        <View
+          key="abs_snapshot"
+          style={{
+            width: carouselCardWidth,
+            height: carouselCardHeight,
+            backgroundColor: t.surface,
+            borderRadius: t.cardRadius,
+            borderCurve: "continuous",
+            borderWidth: t.cardBorderWidth,
+            borderColor: t.border,
+            padding: 16,
+            gap: 12,
+            boxShadow: t.cardShadow,
+          }}
+        >
+          <Pressable
             onPress={() => {
               Haptics.selectionAsync();
               router.push("/settings/abs");
             }}
-            style={[
-              styles.absSnapshotCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-            activeOpacity={0.85}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+            }}
           >
-            <View style={styles.absCardHeaderRow}>
-              <View style={styles.expiryTitleWrap}>
-                <View style={[styles.expiryIconBox, { backgroundColor: `${colors.primaryText}20` }]}>
-                  <Feather name="star" size={18} color={colors.primaryText} />
-                </View>
-                <View>
-                  <Text style={[styles.expiryCardTitle, { color: colors.foreground }]}>
-                    ABS Snapshot
-                  </Text>
-                  <Text style={[styles.expiryCardSub, { color: colors.mutedForeground }]}>
-                    Active policies sorted by last date
-                  </Text>
-                </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  borderCurve: "continuous",
+                  backgroundColor: t.secondaryPillBg,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <PlatformIcon
+                  sfName="star"
+                  mdName="star-outline"
+                  size={18}
+                  color={t.secondaryAccent}
+                />
               </View>
-              <Feather name="chevron-right" size={18} color={colors.primaryText} />
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 15,
+                    fontFamily: "Inter_700Bold",
+                    color: t.primaryText,
+                  }}
+                >
+                  ABS Snapshot
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "Inter_500Medium",
+                    color: t.mutedText,
+                  }}
+                  numberOfLines={1}
+                >
+                  Active policies sorted by last date
+                </Text>
+              </View>
             </View>
+            <PlatformIcon
+              sfName="chevron.right"
+              mdName="chevron-right"
+              size={18}
+              color={t.secondaryAccent}
+            />
+          </Pressable>
 
-            {absSnapshotItems.length === 0 ? (
-              <Text style={[styles.absEmptyText, { color: colors.mutedForeground }]}>
+          {absSnapshotItems.length === 0 ? (
+            <View style={{ flex: 1, justifyContent: "center" }}>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: "Inter_600SemiBold",
+                  color: t.mutedText,
+                }}
+              >
                 No Active ABS Policy
               </Text>
-            ) : (
-              <View style={styles.absSubCardsWrap}>
-                {absSnapshotItems.map((item) => {
-                  const fillColor = item.isLowRemaining ? "#EF4444" : colors.successText;
-                  const remainingColor = item.remaining > 0 ? colors.successText : "#EF4444";
-                  return (
-                    <TouchableOpacity
-                      key={item.policy.id}
-                      onPress={() => {
-                        Haptics.selectionAsync();
-                        router.push({
-                          pathname: "/settings/abs",
-                          params: { focusPolicyId: item.policy.id },
-                        });
+            </View>
+          ) : (
+            <ScrollView
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ gap: 10, paddingBottom: 2 }}
+            >
+              {absSnapshotItems.map((item) => {
+                const fillColor = item.isLowRemaining
+                  ? t.danger
+                  : t.secondaryAccent;
+                const remainingColor =
+                  item.remaining > 0 ? t.secondaryText : t.danger;
+
+                return (
+                  <Pressable
+                    key={item.policy.id}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      router.push({
+                        pathname: "/settings/abs",
+                        params: { focusPolicyId: item.policy.id },
+                      });
+                    }}
+                    style={({ pressed }) => ({
+                      backgroundColor: t.surfaceInner,
+                      borderRadius: 14,
+                      borderCurve: "continuous",
+                      borderWidth: isDark ? 1 : 0,
+                      borderColor: t.border,
+                      padding: 12,
+                      gap: 9,
+                      opacity: pressed ? 0.85 : 1,
+                    })}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
                       }}
-                      style={[
-                        styles.absSubCard,
-                        { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                      ]}
-                      activeOpacity={0.8}
                     >
-                      {/* Row 1: Policy Name (15pt Bold) + Yellow Discount Pill */}
-                      <View style={styles.absRow1}>
+                      <Text
+                        style={{
+                          flex: 1,
+                          fontSize: 14,
+                          fontFamily: "Inter_700Bold",
+                          color: t.primaryText,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {item.policy.name}
+                      </Text>
+                      <View
+                        style={{
+                          backgroundColor: t.primaryAccent,
+                          paddingHorizontal: 9,
+                          paddingVertical: 4,
+                          borderRadius: 999,
+                        }}
+                      >
                         <Text
-                          style={[styles.absPolicyName, { color: colors.foreground }]}
-                          numberOfLines={1}
+                          style={{
+                            fontSize: 11,
+                            fontFamily: "Inter_700Bold",
+                            color: t.primaryAccentText,
+                            fontVariant: ["tabular-nums"],
+                          }}
                         >
-                          {item.policy.name}
-                        </Text>
-                        <View style={styles.absDiscountPill}>
-                          <Text style={styles.absDiscountPillText}>
-                            {item.policy.extraDiscountPercent}% EXTRA
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Row 2: Progress Bar + % Used */}
-                      <View style={styles.absProgressRow}>
-                        <View style={[styles.absProgressTrack, { backgroundColor: colors.border }]}>
-                          <View
-                            style={[
-                              styles.absProgressFill,
-                              {
-                                width: `${item.clampedPercent}%`,
-                                backgroundColor: fillColor,
-                              },
-                            ]}
-                          />
-                        </View>
-                        <Text style={[styles.absPercentText, { color: colors.foreground }]}>
-                          {item.usedPercent}% Used
+                          {item.policy.extraDiscountPercent}% EXTRA
                         </Text>
                       </View>
+                    </View>
 
-                      {/* Row 3: Two Columns — Consumed | Remaining */}
-                      <View style={styles.absMetricsRow}>
-                        <View style={styles.absMetricCol}>
-                          <Text style={[styles.absMetricLabel, { color: colors.mutedForeground }]}>
-                            Consumed
-                          </Text>
-                          <Text style={[styles.absConsumedVal, { color: colors.foreground }]}>
-                            {fmtRs(item.used)}
-                          </Text>
-                        </View>
-                        <View style={[styles.absMetricCol, { alignItems: "flex-end" }]}>
-                          <Text style={[styles.absMetricLabel, { color: colors.mutedForeground }]}>
-                            Remaining
-                          </Text>
-                          <Text style={[styles.absRemainingVal, { color: remainingColor }]}>
-                            {fmtRs(item.remaining)}
-                          </Text>
-                        </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <View
+                        style={{
+                          flex: 1,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: t.divider,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: `${item.clampedPercent}%`,
+                            height: "100%",
+                            borderRadius: 4,
+                            backgroundColor: fillColor,
+                          }}
+                        />
                       </View>
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontFamily: "Inter_700Bold",
+                          color: t.primaryText,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                      >
+                        {item.usedPercent}% Used
+                      </Text>
+                    </View>
 
-                      {/* Row 4: Bottom Line — Total | Last Date */}
-                      <View style={[styles.absBottomRow, { borderTopColor: colors.border }]}>
-                        <Text style={[styles.absTotalText, { color: colors.mutedForeground }]}>
-                          Total: {fmtRs(item.absAmount)}
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        alignItems: "flex-end",
+                        gap: 10,
+                      }}
+                    >
+                      <View style={{ gap: 2 }}>
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontFamily: "Inter_500Medium",
+                            color: t.mutedText,
+                          }}
+                        >
+                          Consumed
                         </Text>
-                        <View style={styles.absDateWrap}>
-                          <Feather
-                            name="calendar"
-                            size={12}
-                            color={item.isEndSoon ? "#ef4444" : colors.mutedForeground}
-                          />
-                          <Text
-                            style={[
-                              styles.absLastDateText,
-                              {
-                                color: item.isEndSoon ? "#ef4444" : colors.mutedForeground,
-                                fontFamily: item.isEndSoon
-                                  ? "Inter_700Bold"
-                                  : "Inter_500Medium",
-                              },
-                            ]}
-                          >
-                            Last Date: {item.formattedEndDate}
-                          </Text>
-                        </View>
+                        <Text
+                          selectable
+                          style={{
+                            fontSize: 14,
+                            fontFamily: "Inter_700Bold",
+                            color: t.primaryText,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          {fmtRs(item.used)}
+                        </Text>
                       </View>
-                    </TouchableOpacity>
-                  );
-                })}
+
+                      <View style={{ gap: 2, alignItems: "flex-end" }}>
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontFamily: "Inter_500Medium",
+                            color: t.mutedText,
+                          }}
+                        >
+                          Remaining
+                        </Text>
+                        <Text
+                          selectable
+                          style={{
+                            fontSize: 16,
+                            fontFamily: "Inter_700Bold",
+                            color: remainingColor,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          {fmtRs(item.remaining)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View
+                      style={{
+                        borderTopWidth: 1,
+                        borderTopColor: t.divider,
+                        paddingTop: 8,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                      }}
+                    >
+                      <Text
+                        selectable
+                        style={{
+                          fontSize: 11,
+                          fontFamily: "Inter_600SemiBold",
+                          color: t.mutedText,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                      >
+                        Total: {fmtRs(item.absAmount)}
+                      </Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <PlatformIcon
+                          sfName="calendar"
+                          mdName="calendar-today"
+                          size={12}
+                          color={item.isEndSoon ? t.danger : t.mutedText}
+                        />
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontFamily: item.isEndSoon
+                              ? "Inter_700Bold"
+                              : "Inter_500Medium",
+                            color: item.isEndSoon ? t.danger : t.mutedText,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          Last Date: {item.formattedEndDate}
+                        </Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+      );
+    }
+
+    if (sectionId === "credit_snapshot") {
+      const pillBg =
+        creditSnapshot.urgencyLevel === "overdue"
+          ? t.danger
+          : creditSnapshot.urgencyLevel === "due_soon"
+            ? t.primaryAccent
+            : t.success;
+      const pillText =
+        creditSnapshot.urgencyLevel === "due_soon"
+          ? t.primaryAccentText
+          : "#FFFFFF";
+      const hasOverdue = creditSnapshot.overdueCount > 0;
+      const isDueSoon =
+        !hasOverdue &&
+        creditSnapshot.nextDueDaysLeft !== null &&
+        creditSnapshot.nextDueDaysLeft <= 7;
+      const nextDueColor = hasOverdue
+        ? t.danger
+        : isDueSoon
+          ? t.warning
+          : t.mutedText;
+
+      return (
+        <Pressable
+          key="credit_snapshot"
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.push("/credit-ledger");
+          }}
+          style={({ pressed }) => ({
+            width: carouselCardWidth,
+            height: carouselCardHeight,
+            backgroundColor: t.surface,
+            borderRadius: t.cardRadius,
+            borderCurve: "continuous",
+            borderWidth: t.cardBorderWidth,
+            borderColor: t.border,
+            padding: 16,
+            justifyContent: "space-between",
+            boxShadow: t.cardShadow,
+            transform: [{ scale: pressed ? 0.99 : 1 }],
+          })}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  borderCurve: "continuous",
+                  backgroundColor:
+                    creditSnapshot.unpaidOrdersCount === 0
+                      ? t.successTintBg
+                      : t.secondaryPillBg,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <PlatformIcon
+                  sfName="creditcard"
+                  mdName="account-balance-wallet"
+                  size={18}
+                  color={
+                    creditSnapshot.unpaidOrdersCount === 0
+                      ? t.success
+                      : t.secondaryAccent
+                  }
+                />
+              </View>
+              <Text
+                style={{
+                  fontSize: 15,
+                  fontFamily: "Inter_700Bold",
+                  color: t.primaryText,
+                }}
+              >
+                Credit Snapshot
+              </Text>
+            </View>
+
+            {creditSnapshot.unpaidOrdersCount > 0 && (
+              <View
+                style={{
+                  backgroundColor: pillBg,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "Inter_700Bold",
+                    color: pillText,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {creditSnapshot.unpaidOrdersCount} Unpaid
+                </Text>
               </View>
             )}
-          </TouchableOpacity>
-            ),
-            credit_snapshot: (() => {
-          const pillBg =
-            creditSnapshot.urgencyLevel === "overdue"
-              ? "#EF4444"
-              : creditSnapshot.urgencyLevel === "due_soon"
-                ? "#F9E219"
-                : colors.success;
-          const pillText =
-            creditSnapshot.urgencyLevel === "due_soon" ? "#17141D" : "#FFFFFF";
-          const hasOverdue = creditSnapshot.overdueCount > 0;
-          const isDueSoon =
-            !hasOverdue &&
-            creditSnapshot.nextDueDaysLeft !== null &&
-            creditSnapshot.nextDueDaysLeft <= 7;
-          const nextDueColor = hasOverdue
-            ? "#EF4444"
-            : isDueSoon
-              ? colors.amberText
-              : colors.mutedForeground;
+          </View>
 
-          return (
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync();
-                router.push("/credit-ledger");
+          {creditSnapshot.unpaidOrdersCount === 0 ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                backgroundColor: t.successTintBg,
+                borderRadius: 12,
+                borderCurve: "continuous",
+                paddingHorizontal: 12,
+                paddingVertical: 12,
               }}
-              style={[
-                styles.creditSnapshotCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-              activeOpacity={0.85}
             >
-              {/* Header Row */}
-              <View style={styles.creditHeaderRow}>
-                <Text style={[styles.creditTitle, { color: colors.foreground }]}>
-                  Credit Snapshot
+              <PlatformIcon
+                sfName="checkmark.circle"
+                mdName="check-circle"
+                size={16}
+                color={t.success}
+              />
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: "Inter_700Bold",
+                  color: t.success,
+                }}
+              >
+                No Credit Outstanding — All Paid
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View style={{ gap: 2 }}>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "Inter_500Medium",
+                    color: t.mutedText,
+                  }}
+                >
+                  Total Credit Due
                 </Text>
-                {creditSnapshot.unpaidOrdersCount > 0 && (
-                  <View style={[styles.creditCountPill, { backgroundColor: pillBg }]}>
-                    <Text style={[styles.creditCountPillText, { color: pillText }]}>
-                      {creditSnapshot.unpaidOrdersCount} Unpaid
-                    </Text>
-                  </View>
+                <Text
+                  selectable
+                  style={{
+                    fontSize: 22,
+                    fontFamily: "Inter_700Bold",
+                    color: hasOverdue ? t.danger : t.primaryText,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {fmtRs(creditSnapshot.totalCreditDue)}
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <View
+                  style={{
+                    flex: 1,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: t.divider,
+                    overflow: "hidden",
+                  }}
+                >
+                  <View
+                    style={{
+                      width: `${creditSnapshot.clampedPaidPercent}%`,
+                      height: "100%",
+                      borderRadius: 4,
+                      backgroundColor: t.success,
+                    }}
+                  />
+                </View>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontFamily: "Inter_700Bold",
+                    color: t.primaryText,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {creditSnapshot.paidPercent}% Paid
+                </Text>
+              </View>
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "flex-end",
+                  gap: 10,
+                }}
+              >
+                <View style={{ gap: 2 }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontFamily: "Inter_500Medium",
+                      color: t.mutedText,
+                    }}
+                  >
+                    Paid
+                  </Text>
+                  <Text
+                    selectable
+                    style={{
+                      fontSize: 15,
+                      fontFamily: "Inter_700Bold",
+                      color: t.success,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {fmtRs(creditSnapshot.totalPaid)}
+                  </Text>
+                </View>
+
+                <View style={{ gap: 2, alignItems: "flex-end" }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontFamily: "Inter_500Medium",
+                      color: t.mutedText,
+                    }}
+                  >
+                    Unpaid
+                  </Text>
+                  <Text
+                    selectable
+                    style={{
+                      fontSize: 17,
+                      fontFamily: "Inter_700Bold",
+                      color: t.danger,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {fmtRs(creditSnapshot.totalCreditDue)}
+                  </Text>
+                </View>
+              </View>
+
+              <View
+                style={{
+                  borderTopWidth: 1,
+                  borderTopColor: t.divider,
+                  paddingTop: 10,
+                  paddingRight: 16,
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontFamily: hasOverdue
+                      ? "Inter_700Bold"
+                      : "Inter_600SemiBold",
+                    color: hasOverdue ? t.danger : t.success,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  Overdue: {creditSnapshot.overdueCount}
+                </Text>
+                {creditSnapshot.formattedNextDueDate && (
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontFamily:
+                        hasOverdue || isDueSoon
+                          ? "Inter_700Bold"
+                          : "Inter_500Medium",
+                      color: nextDueColor,
+                      fontVariant: ["tabular-nums"],
+                      flexShrink: 1,
+                    }}
+                  >
+                    {"•  Next Due: "}
+                    {creditSnapshot.formattedNextDueDate}
+                  </Text>
                 )}
               </View>
+            </>
+          )}
+        </Pressable>
+      );
+    }
 
-              {creditSnapshot.unpaidOrdersCount === 0 ? (
-                <View style={styles.creditAllPaidRow}>
-                  <Feather name="check-circle" size={18} color={colors.successText} />
-                  <Text style={[styles.creditAllPaidText, { color: colors.successText }]}>
-                    No Credit Outstanding — All Paid
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  {/* Row 1: Total Credit Due */}
-                  <View style={styles.creditDueRow}>
-                    <Text style={[styles.absMetricLabel, { color: colors.mutedForeground }]}>
-                      Total Credit Due
-                    </Text>
-                    <Text
-                      style={[
-                        styles.creditTotalDueVal,
-                        { color: hasOverdue ? "#EF4444" : colors.foreground },
-                      ]}
-                    >
-                      {fmtRs(creditSnapshot.totalCreditDue)}
-                    </Text>
-                  </View>
-
-                  {/* Row 2: Progress Bar */}
-                  <View style={styles.absProgressRow}>
-                    <View style={[styles.absProgressTrack, { backgroundColor: colors.border }]}>
-                      <View
-                        style={[
-                          styles.absProgressFill,
-                          {
-                            width: `${creditSnapshot.clampedPaidPercent}%`,
-                            backgroundColor: colors.successText,
-                          },
-                        ]}
-                      />
-                    </View>
-                    <Text style={[styles.absPercentText, { color: colors.foreground }]}>
-                      {creditSnapshot.paidPercent}% Paid
-                    </Text>
-                  </View>
-
-                  {/* Row 3: Two Columns — Paid | Unpaid */}
-                  <View style={styles.absMetricsRow}>
-                    <View style={styles.absMetricCol}>
-                      <Text style={[styles.absMetricLabel, { color: colors.mutedForeground }]}>
-                        Paid
-                      </Text>
-                      <Text style={[styles.creditPaidVal, { color: colors.successText }]}>
-                        {fmtRs(creditSnapshot.totalPaid)}
-                      </Text>
-                    </View>
-                    <View style={[styles.absMetricCol, { alignItems: "flex-end" }]}>
-                      <Text style={[styles.absMetricLabel, { color: colors.mutedForeground }]}>
-                        Unpaid
-                      </Text>
-                      <Text style={[styles.creditUnpaidVal, { color: "#EF4444" }]}>
-                        {fmtRs(creditSnapshot.totalCreditDue)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Row 4: Bottom Line — Overdue | Next Due */}
-                  <View style={[styles.absBottomRow, { borderTopColor: colors.border }]}>
-                    <Text
-                      style={[
-                        styles.creditOverdueText,
-                        {
-                          color: hasOverdue ? "#EF4444" : colors.successText,
-                          fontFamily: hasOverdue ? "Inter_700Bold" : "Inter_600SemiBold",
-                        },
-                      ]}
-                    >
-                      Overdue: {creditSnapshot.overdueCount}
-                    </Text>
-                    {creditSnapshot.formattedNextDueDate && (
-                      <View style={styles.absDateWrap}>
-                        <Feather name="calendar" size={12} color={nextDueColor} />
-                        <Text
-                          style={[
-                            styles.absLastDateText,
-                            {
-                              color: nextDueColor,
-                              fontFamily:
-                                hasOverdue || isDueSoon
-                                  ? "Inter_700Bold"
-                                  : "Inter_500Medium",
-                            },
-                          ]}
-                        >
-                          {hasOverdue ? "Overdue Next Due: " : "Next Due: "}
-                          {creditSnapshot.formattedNextDueDate}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                </>
-              )}
-            </TouchableOpacity>
-          );
-        })(),
-            products_not_received:
-              showBothAlertsCombinedOk &&
-              combinedOkAnchorId !== "products_not_received" ? null : showBothAlertsCombinedOk ? (
-                <View
-                  style={[
-                    styles.allOkStrip,
-                    { backgroundColor: `${colors.success}14`, borderColor: `${colors.success}40` },
-                  ]}
-                >
-                  <Feather name="check-circle" size={15} color={colors.success} />
-                  <Text style={[styles.allOkStripText, { color: colors.success }]}>
-                    All delivered OK · No unavailable warehouse items
-                  </Text>
-                </View>
-              ) : (
-                <View
-                  style={[
-                    styles.summaryCard,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={[styles.cardIconBox, { backgroundColor: "#ef444418" }]}>
-                    <Feather name="alert-triangle" size={20} color="#ef4444" />
-                  </View>
-                  <View style={styles.cardBody}>
-                    <Text style={[styles.cardTitle, { color: colors.mutedForeground }]}>
-                      Products Not Received As Per Order SMS
-                    </Text>
-                    <Text
-                      style={[
-                        styles.cardValue,
-                        { color: isAllDeliveredOk ? colors.foreground : "#ef4444" },
-                      ]}
-                    >
-                      {welcomeSummary.lastNotDeliveredText}
-                    </Text>
-                  </View>
-                </View>
-              ),
-            warehouse_unavailable:
-              showBothAlertsCombinedOk &&
-              combinedOkAnchorId !== "warehouse_unavailable" ? null : showBothAlertsCombinedOk ? (
-                <View
-                  style={[
-                    styles.allOkStrip,
-                    { backgroundColor: `${colors.success}14`, borderColor: `${colors.success}40` },
-                  ]}
-                >
-                  <Feather name="check-circle" size={15} color={colors.success} />
-                  <Text style={[styles.allOkStripText, { color: colors.success }]}>
-                    All delivered OK · No unavailable warehouse items
-                  </Text>
-                </View>
-              ) : (
-                <View
-                  style={[
-                    styles.summaryCard,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={[styles.cardIconBox, { backgroundColor: "#f9731618" }]}>
-                    <Feather name="alert-circle" size={20} color="#f97316" />
-                  </View>
-                  <View style={styles.cardBody}>
-                    <Text style={[styles.cardTitle, { color: colors.mutedForeground }]}>
-                      Product Warehouse Men Mojood Nahi Hai
-                    </Text>
-                    <Text
-                      style={[
-                        styles.cardValue,
-                        { color: isNoUnavailable ? colors.foreground : "#f97316" },
-                      ]}
-                    >
-                      {welcomeSummary.lastNotAvailableText}
-                    </Text>
-                  </View>
-                </View>
-              ),
-            purchase_reports: (
-          <>
-            <Text style={[styles.sectionHeading, { color: colors.mutedForeground, marginTop: 4 }]}>
-              PURCHASE REPORTS
+    // expiring_soon
+    return (
+      <View
+        key="expiring_soon"
+        style={{
+          width: carouselCardWidth,
+          height: carouselCardHeight,
+          backgroundColor: isDark ? "#212838" : "#FFFFFF",
+          borderRadius: 22,
+          borderCurve: "continuous",
+          borderWidth: isDark ? 1 : 1.5,
+          borderColor: isDark ? "rgba(255,255,255,0.1)" : "#FFFFFF",
+          padding: 18,
+          gap: 12,
+          shadowColor: "#2E3A59",
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: isDark ? 0 : 0.06,
+          shadowRadius: 14,
+          elevation: isDark ? 0 : 3,
+          ...(process.env.EXPO_OS !== "ios" && !isDark
+            ? { boxShadow: "0 6px 14px rgba(46, 58, 89, 0.06)" }
+            : {}),
+        }}
+      >
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.push({ pathname: "/stock", params: { batch: "" } } as Href);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Expiring Soon — Stock Report"
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            opacity: pressed ? 0.78 : 1,
+          })}
+        >
+          <View
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 12,
+              borderCurve: "continuous",
+              backgroundColor: isDark ? "rgba(255,184,0,0.16)" : "#FF7A00",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <PlatformIcon
+              sfName="clock"
+              mdName="schedule"
+              size={20}
+              color={isDark ? "#FFB800" : "#FFFFFF"}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text
+              style={{
+                fontSize: 15,
+                fontFamily: "Inter_700Bold",
+                color: t.primaryText,
+              }}
+              numberOfLines={1}
+            >
+              Expiring Soon
             </Text>
-            <View style={styles.quickGrid}>
-              <View style={styles.quickRow}>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/purchases-by-payment-mode");
-                  }}
-                  style={[
-                    styles.reportTile,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <Feather name="credit-card" size={18} color={colors.primaryText} />
-                  <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
-                    By Payment Mode
-                  </Text>
-                </TouchableOpacity>
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: "Inter_500Medium",
+                color: isDark ? t.mutedText : "#5A6582",
+                fontVariant: ["tabular-nums"],
+              }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {expiringSummaryText}
+            </Text>
+          </View>
+        </Pressable>
 
-                <TouchableOpacity
+        {expiringGroups.dated.length === 0 &&
+        expiringGroups.notEntered.length === 0 ? (
+          <View style={{ flex: 1, justifyContent: "center" }}>
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: "Inter_400Regular",
+                color: isDark ? t.mutedText : "#5A6582",
+              }}
+            >
+              No active stock batches yet.
+            </Text>
+          </View>
+        ) : (
+          <ScrollView
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
+          >
+            {visibleDatedExpiry.map(({ batch, status }) => {
+              const daysLeft = status.daysRemaining;
+              const daysLeftColor =
+                daysLeft !== null && daysLeft <= 30
+                  ? isDark
+                    ? "#F87171"
+                    : "#DC2626"
+                  : daysLeft !== null && daysLeft <= 90
+                    ? isDark
+                      ? "#FFB800"
+                      : "#C2410C"
+                    : isDark
+                      ? "#10B981"
+                      : "#16A34A";
+
+              return (
+                <Pressable
+                  key={batch.id}
                   onPress={() => {
                     Haptics.selectionAsync();
-                    router.push("/purchases-by-category");
+                    router.push({
+                      pathname: "/stock",
+                      params: { batch: batch.batchNo },
+                    } as Href);
                   }}
-                  style={[
-                    styles.reportTile,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
+                  style={({ pressed }) => ({
+                    flexDirection: "column",
+                    gap: 4,
+                    borderRadius: 12,
+                    borderCurve: "continuous",
+                    borderWidth: isDark ? 1 : 0,
+                    borderColor: t.border,
+                    backgroundColor: t.surfaceInner,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    opacity: pressed ? 0.8 : 1,
+                  })}
                 >
-                  <Feather name="layers" size={18} color={colors.primaryText} />
-                  <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
-                    By Category
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        fontSize: 16,
+                        fontFamily: "Inter_700Bold",
+                        color: isDark ? t.primaryText : "#141B2D",
+                      }}
+                      numberOfLines={1}
+                    >
+                      {batch.productName}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        fontFamily: "Inter_500Medium",
+                        color: daysLeftColor,
+                        fontVariant: ["tabular-nums"],
+                        flexShrink: 0,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {status.label}
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontFamily: "Inter_500Medium",
+                      color: isDark ? t.mutedText : "#5A6582",
+                      fontVariant: ["tabular-nums"],
+                    }}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
+                  >
+                    {batch.batchNo} · {batch.quantityRemaining} ctns · Exp:{" "}
+                    {formatStockDate(batch.expiryDate)}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
+              );
+            })}
+
+            {expiringGroups.notEntered.length > 0 && (
+              <View
+                style={{
+                  borderRadius: 12,
+                  borderCurve: "continuous",
+                  borderWidth: isDark ? 1 : 0,
+                  borderColor: t.border,
+                  backgroundColor: t.surfaceInner,
+                  padding: 12,
+                  gap: 8,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 10,
+                    fontFamily: "Inter_700Bold",
+                    letterSpacing: 0.7,
+                    color: isDark ? t.mutedText : "#5A6582",
+                  }}
+                >
+                  EXPIRY NOT ENTERED ({expiringGroups.notEntered.length})
+                </Text>
+                {visibleNoExpiry.map(({ batch }) => (
+                  <Pressable
+                    key={batch.id}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      router.push({
+                        pathname: "/stock",
+                        params: { batch: batch.batchNo },
+                      } as Href);
+                    }}
+                    style={({ pressed }) => ({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      opacity: pressed ? 0.75 : 1,
+                    })}
+                  >
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 13,
+                        fontFamily: "Inter_600SemiBold",
+                        color: isDark ? t.primaryText : "#141B2D",
+                      }}
+                      numberOfLines={1}
+                    >
+                      {batch.productName} ({batch.batchNo})
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontFamily: "Inter_500Medium",
+                        color: isDark ? t.mutedText : "#5A6582",
+                        fontVariant: ["tabular-nums"],
+                      }}
+                      numberOfLines={1}
+                    >
+                      {batch.quantityRemaining} ctns
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
+            )}
 
-              <View style={styles.quickRow}>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/purchases-by-abs-policy");
+            {(expiringGroups.dated.length > 3 ||
+              expiringGroups.notEntered.length > 2) && (
+              <Pressable
+                onPress={() => setShowAllExpiring((v) => !v)}
+                style={{ alignItems: "center", paddingTop: 2 }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontFamily: "Inter_700Bold",
+                    color: t.secondaryText,
                   }}
-                  style={[
-                    styles.reportTile,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
                 >
-                  <Feather name="star" size={18} color={colors.primaryText} />
-                  <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
-                    By ABS Policy
-                  </Text>
-                </TouchableOpacity>
+                  {showAllExpiring ? "Show Less" : "Show All Batches"}
+                </Text>
+              </Pressable>
+            )}
+          </ScrollView>
+        )}
+      </View>
+    );
+  };
 
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push("/credit-ledger");
+  const renderTileItem = (tile: (typeof quickActionTiles)[number]) => (
+    <View
+      key={tile.key}
+      style={{ flex: 1, alignItems: "center", overflow: "visible" }}
+    >
+      <View
+        style={{
+          width: 58,
+          height: 58,
+          position: "relative",
+          overflow: "visible",
+        }}
+      >
+        <Pressable
+          onPress={tile.onPress}
+          style={({ pressed }) => ({
+            width: 58,
+            height: 58,
+            borderRadius: 16,
+            borderCurve: "continuous",
+            backgroundColor: isDark ? "#252D3F" : "#FFFFFF",
+            borderWidth: 1,
+            borderColor: isDark
+              ? "rgba(255,255,255,0.14)"
+              : "rgba(255,255,255,0.95)",
+            alignItems: "center",
+            justifyContent: "center",
+            shadowColor: isDark ? "#000000" : "#2E3A59",
+            shadowOffset: { width: 0, height: isDark ? 8 : 6 },
+            shadowOpacity: isDark ? 0.35 : 0.08,
+            shadowRadius: 12,
+            elevation: isDark ? 6 : 3,
+            ...(process.env.EXPO_OS !== "ios"
+              ? {
+                  boxShadow: isDark
+                    ? "0 8px 12px rgba(0, 0, 0, 0.35)"
+                    : "0 6px 12px rgba(46, 58, 89, 0.08)",
+                }
+              : {}),
+            transform: [{ scale: pressed ? 0.96 : 1 }],
+          })}
+        >
+          <PlatformIcon
+            sfName={tile.sfName}
+            mdName={tile.mdName}
+            size={24}
+            color={isDark ? "#FFFFFF" : "#141B2D"}
+            glow={isDark}
+            glowColor="rgba(130,170,255,0.45)"
+            glowRadius={8}
+          />
+        </Pressable>
+
+        {typeof tile.badgeCount === "number" && tile.badgeCount > 0 && (
+          <NotificationBadge
+            count={tile.badgeCount}
+            backgroundColor={tile.badgeBg ?? (isDark ? "#F0625D" : "#EF5350")}
+            textColor={tile.badgeText ?? "#FFFFFF"}
+          />
+        )}
+      </View>
+
+      <Text
+        style={{
+          marginTop: 7,
+          fontSize: 12,
+          fontFamily: "Inter_500Medium",
+          color: isDark ? "#E2E8F0" : "#141B2D",
+          textAlign: "center",
+          lineHeight: 15,
+        }}
+        numberOfLines={2}
+      >
+        {tile.label}
+      </Text>
+    </View>
+  );
+
+  const screenLinearGradient = "linear-gradient(to bottom, #101522 0%, #161D2E 100%)";
+
+  const topRadialGlowGradient =
+    "radial-gradient(ellipse at 50% 15%, rgba(59, 91, 255, 0.24) 0%, rgba(37, 84, 245, 0.08) 45%, rgba(16, 21, 34, 0) 75%)";
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        overflow: "hidden",
+        backgroundColor: isDark ? "#101522" : "#FFF9EF",
+        ...(isDark
+          ? process.env.EXPO_OS === "web"
+            ? ({ backgroundImage: screenLinearGradient } as object)
+            : ({ experimental_backgroundImage: screenLinearGradient } as object)
+          : {}),
+      }}
+    >
+      {isDark && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: -40,
+            left: -24,
+            right: -24,
+            height: 340,
+            ...(process.env.EXPO_OS === "web"
+              ? ({ backgroundImage: topRadialGlowGradient } as object)
+              : ({ experimental_backgroundImage: topRadialGlowGradient } as object)),
+          }}
+        />
+      )}
+
+      {/* 1. Header */}
+      <View
+        style={{
+          backgroundColor: "transparent",
+          paddingHorizontal: 16,
+          paddingTop: insets.top + (process.env.EXPO_OS === "web" ? 10 : 6),
+          paddingBottom: 6,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                fontSize: 21,
+                fontFamily: "Inter_700Bold",
+                color: isDark ? "#FFFFFF" : "#141B2D",
+                letterSpacing: -0.4,
+              }}
+            >
+              Order Dost
+            </Text>
+          </View>
+
+          {showRefreshInHeader && (
+            <Pressable
+              onPress={handleRefresh}
+              accessibilityLabel="Refresh Overview"
+              style={({ pressed }) => ({
+                width: 36,
+                height: 36,
+                borderRadius: 999,
+                backgroundColor: refreshedNotice
+                  ? t.successTintBg
+                  : isDark
+                    ? "#232B3E"
+                    : "#FFF1E5",
+                borderWidth: isDark ? 1 : 0,
+                borderColor: refreshedNotice ? t.success : "rgba(255,255,255,0.12)",
+                alignItems: "center",
+                justifyContent: "center",
+                transform: [{ scale: pressed ? 0.95 : 1 }],
+              })}
+            >
+              <PlatformIcon
+                sfName={refreshedNotice ? "checkmark" : "arrow.clockwise"}
+                mdName={refreshedNotice ? "check" : "refresh"}
+                size={18}
+                color={
+                  refreshedNotice
+                    ? t.success
+                    : isDark
+                      ? "#FFFFFF"
+                      : "#141B2D"
+                }
+              />
+            </Pressable>
+          )}
+        </View>
+
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "nowrap",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 4,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              fontSize: 13,
+              fontFamily: "Inter_500Medium",
+              color: t.mutedText,
+              flexShrink: 1,
+            }}
+          >
+            Welcome
+          </Text>
+
+          <View
+            style={{
+              flexShrink: 0,
+              backgroundColor: isDark ? "#232B3E" : "#FFF1E5",
+              borderWidth: isDark ? 1 : 0,
+              borderColor: "rgba(255,255,255,0.1)",
+              paddingHorizontal: 10,
+              paddingVertical: 3,
+              borderRadius: 12,
+              borderCurve: "continuous",
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 11,
+                fontFamily: "Inter_700Bold",
+                color: isDark ? "#E2E8F0" : "#C2410C",
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {formatTodayDate()}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor={t.secondaryAccent}
+          />
+        }
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: Math.max(insets.bottom, 16) + 96,
+          gap: 16,
+        }}
+      >
+        {(() => {
+          const sectionNodes: Record<HomeSectionId, React.ReactNode> = {
+            /* Removed per request */
+            order_overview_refresh: null,
+            delivery_reminder: null,
+            expiring_soon: null,
+            total_purchased: null,
+            abs_snapshot: null,
+            credit_snapshot: null,
+
+            /* Quick Actions = Tactile Pop 4x2 Tiles */
+            quick_actions: (
+              <View style={{ gap: 14, overflow: "visible" }}>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: "Inter_700Bold",
+                    letterSpacing: 1.1,
+                    textTransform: "uppercase",
+                    color: t.sectionHeading,
                   }}
-                  style={[
-                    styles.reportTile,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                  ]}
-                  activeOpacity={0.8}
                 >
-                  <Feather name="clock" size={18} color={colors.primaryText} />
-                  <Text style={[styles.reportTileLabel, { color: colors.foreground }]}>
-                    Credit Ledger
+                  QUICK ACTIONS
+                </Text>
+
+                {/* Primary CTA: Full-width LinearGradient #FF7A00 -> #FFB800 */}
+                <Pressable
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    router.push("/(tabs)");
+                  }}
+                  style={({ pressed }) => ({
+                    height: 56,
+                    borderRadius: 16,
+                    borderCurve: "continuous",
+                    backgroundColor: "#FF7A00",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                    paddingHorizontal: 16,
+                    shadowColor: "#FF7A00",
+                    shadowOffset: { width: 0, height: 6 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 12,
+                    elevation: 6,
+                    ...(process.env.EXPO_OS !== "ios"
+                      ? { boxShadow: "0 6px 12px rgba(255, 122, 0, 0.30)" }
+                      : {}),
+                    transform: [{ scale: pressed ? 0.98 : 1 }],
+                    ...(process.env.EXPO_OS === "web"
+                      ? ({
+                          backgroundImage:
+                            "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)",
+                        } as object)
+                      : ({
+                          experimental_backgroundImage:
+                            "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)",
+                        } as object)),
+                  })}
+                >
+                  <PlatformIcon
+                    sfName="plus"
+                    mdName="add"
+                    size={20}
+                    color="#0B1120"
+                  />
+                  <Text
+                    style={{
+                      fontSize: 17,
+                      fontFamily: "Inter_700Bold",
+                      color: "#0B1120",
+                    }}
+                    numberOfLines={1}
+                  >
+                    New Order &amp; SMS
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
+
+                {/* 4 per row x 2 rows Square Tiles */}
+                <View style={{ gap: 12, overflow: "visible" }}>
+                  <View style={{ flexDirection: "row", gap: 12, overflow: "visible" }}>
+                    {quickActionTiles.slice(0, 4).map(renderTileItem)}
+                  </View>
+                  <View style={{ flexDirection: "row", gap: 12, overflow: "visible" }}>
+                    {quickActionTiles.slice(4, 8).map(renderTileItem)}
+                  </View>
+                </View>
               </View>
-            </View>
-          </>
+            ),
+
+            /* Products Not Received */
+            products_not_received: !alertStates.showNotReceived ? null : (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  backgroundColor: t.surface,
+                  borderRadius: t.cardRadius,
+                  borderCurve: "continuous",
+                  borderWidth: t.cardBorderWidth,
+                  borderColor: t.border,
+                  padding: 16,
+                  boxShadow: t.cardShadow,
+                }}
+              >
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    borderCurve: "continuous",
+                    backgroundColor: t.dangerTintBg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <PlatformIcon
+                    sfName="exclamationmark.triangle"
+                    mdName="warning"
+                    size={18}
+                    color={t.danger}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontFamily: "Inter_600SemiBold",
+                      color: t.mutedText,
+                    }}
+                  >
+                    Products Not Received As Per Order SMS
+                  </Text>
+                  <Text
+                    selectable
+                    style={{
+                      fontSize: 14,
+                      fontFamily: "Inter_700Bold",
+                      color: t.danger,
+                      lineHeight: 20,
+                    }}
+                  >
+                    {alertStates.notReceivedText}
+                  </Text>
+                </View>
+              </View>
+            ),
+
+            /* Warehouse Unavailable */
+            warehouse_unavailable: !alertStates.showWarehouseUnavailable ? null : (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  backgroundColor: t.surface,
+                  borderRadius: t.cardRadius,
+                  borderCurve: "continuous",
+                  borderWidth: t.cardBorderWidth,
+                  borderColor: t.border,
+                  padding: 16,
+                  boxShadow: t.cardShadow,
+                }}
+              >
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    borderCurve: "continuous",
+                    backgroundColor: t.warningTintBg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <PlatformIcon
+                    sfName="exclamationmark.circle"
+                    mdName="error-outline"
+                    size={18}
+                    color={t.warning}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontFamily: "Inter_600SemiBold",
+                      color: t.mutedText,
+                    }}
+                  >
+                    Product Warehouse Men Mojood Nahi Hai
+                  </Text>
+                  <Text
+                    selectable
+                    style={{
+                      fontSize: 14,
+                      fontFamily: "Inter_700Bold",
+                      color: t.warning,
+                      lineHeight: 20,
+                    }}
+                  >
+                    {alertStates.warehouseUnavailableText}
+                  </Text>
+                </View>
+              </View>
+            ),
+
+            /* Purchase Reports */
+            purchase_reports: (
+              <View style={{ gap: 10, marginTop: 2 }}>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: "Inter_700Bold",
+                    letterSpacing: 1.1,
+                    textTransform: "uppercase",
+                    color: t.sectionHeading,
+                  }}
+                >
+                  PURCHASE REPORTS
+                </Text>
+
+                <View style={{ gap: 10 }}>
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        router.push("/purchases-by-payment-mode");
+                      }}
+                      style={({ pressed }) => ({
+                        flex: 1,
+                        height: 60,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 9,
+                        backgroundColor: t.surface,
+                        borderRadius: t.cardRadius,
+                        borderCurve: "continuous",
+                        borderWidth: t.cardBorderWidth,
+                        borderColor: t.border,
+                        paddingHorizontal: 12,
+                        boxShadow: t.cardShadow,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
+                      })}
+                    >
+                      <View
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          borderCurve: "continuous",
+                          backgroundColor: t.secondaryPillBg,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <PlatformIcon
+                          sfName="creditcard"
+                          mdName="credit-card"
+                          size={17}
+                          color={t.secondaryAccent}
+                        />
+                      </View>
+                      <Text
+                        style={{
+                          flex: 1,
+                          fontSize: 13,
+                          fontFamily: "Inter_600SemiBold",
+                          color: t.primaryText,
+                        }}
+                        numberOfLines={2}
+                      >
+                        By Payment Mode
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        router.push("/purchases-by-category");
+                      }}
+                      style={({ pressed }) => ({
+                        flex: 1,
+                        height: 60,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 9,
+                        backgroundColor: t.surface,
+                        borderRadius: t.cardRadius,
+                        borderCurve: "continuous",
+                        borderWidth: t.cardBorderWidth,
+                        borderColor: t.border,
+                        paddingHorizontal: 12,
+                        boxShadow: t.cardShadow,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
+                      })}
+                    >
+                      <View
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          borderCurve: "continuous",
+                          backgroundColor: t.secondaryPillBg,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <PlatformIcon
+                          sfName="square.stack.3d.up"
+                          mdName="layers"
+                          size={17}
+                          color={t.secondaryAccent}
+                        />
+                      </View>
+                      <Text
+                        style={{
+                          flex: 1,
+                          fontSize: 13,
+                          fontFamily: "Inter_600SemiBold",
+                          color: t.primaryText,
+                        }}
+                        numberOfLines={2}
+                      >
+                        By Category
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        router.push("/purchases-by-abs-policy");
+                      }}
+                      style={({ pressed }) => ({
+                        flex: 1,
+                        height: 60,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 9,
+                        backgroundColor: t.surface,
+                        borderRadius: t.cardRadius,
+                        borderCurve: "continuous",
+                        borderWidth: t.cardBorderWidth,
+                        borderColor: t.border,
+                        paddingHorizontal: 12,
+                        boxShadow: t.cardShadow,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
+                      })}
+                    >
+                      <View
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          borderCurve: "continuous",
+                          backgroundColor: t.secondaryPillBg,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <PlatformIcon
+                          sfName="star"
+                          mdName="star-outline"
+                          size={17}
+                          color={t.secondaryAccent}
+                        />
+                      </View>
+                      <Text
+                        style={{
+                          flex: 1,
+                          fontSize: 13,
+                          fontFamily: "Inter_600SemiBold",
+                          color: t.primaryText,
+                        }}
+                        numberOfLines={2}
+                      >
+                        By ABS Policy
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        router.push("/credit-ledger");
+                      }}
+                      style={({ pressed }) => ({
+                        flex: 1,
+                        height: 60,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 9,
+                        backgroundColor: t.surface,
+                        borderRadius: t.cardRadius,
+                        borderCurve: "continuous",
+                        borderWidth: t.cardBorderWidth,
+                        borderColor: t.border,
+                        paddingHorizontal: 12,
+                        boxShadow: t.cardShadow,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
+                      })}
+                    >
+                      <View
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          borderCurve: "continuous",
+                          backgroundColor: t.secondaryPillBg,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <PlatformIcon
+                          sfName="clock"
+                          mdName="schedule"
+                          size={17}
+                          color={t.secondaryAccent}
+                        />
+                      </View>
+                      <Text
+                        style={{
+                          flex: 1,
+                          fontSize: 13,
+                          fontFamily: "Inter_600SemiBold",
+                          color: t.primaryText,
+                        }}
+                        numberOfLines={2}
+                      >
+                        Credit Ledger
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
             ),
           };
 
           let businessHeadingRendered = false;
-          const BUSINESS_SECTION_IDS = new Set<HomeSectionId>([
-            "expiring_soon",
-            "total_purchased",
-            "abs_snapshot",
-            "credit_snapshot",
-            "products_not_received",
-            "warehouse_unavailable",
-          ]);
+          let carouselRendered = false;
 
           return visibleOrder.map((sectionId) => {
-            const node = sectionNodes[sectionId];
-            if (!node) return null;
+            const isCarouselItem = CAROUSEL_SECTION_IDS.has(sectionId);
             const showBusinessHeading =
               !businessHeadingRendered && BUSINESS_SECTION_IDS.has(sectionId);
+
+            if (isCarouselItem) {
+              if (carouselRendered) return null;
+              carouselRendered = true;
+              businessHeadingRendered = true;
+
+              return (
+                <React.Fragment key="business_carousel_group">
+                  {showBusinessHeading && (
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontFamily: "Inter_700Bold",
+                        letterSpacing: 1.1,
+                        textTransform: "uppercase",
+                        color: t.sectionHeading,
+                        marginTop: 4,
+                      }}
+                    >
+                      BUSINESS OVERVIEW
+                    </Text>
+                  )}
+
+                  <View style={{ gap: 10 }}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      decelerationRate="fast"
+                      snapToInterval={carouselSnapInterval}
+                      snapToAlignment="start"
+                      disableIntervalMomentum
+                      onScroll={handleCarouselScroll}
+                      scrollEventThrottle={16}
+                      style={{ marginHorizontal: -16 }}
+                      contentContainerStyle={{
+                        paddingHorizontal: 16,
+                        paddingVertical: 4,
+                        gap: carouselCardGap,
+                      }}
+                    >
+                      {visibleCarouselIds.map(renderCarouselCard)}
+                    </ScrollView>
+
+                    {visibleCarouselIds.length > 1 && (
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 6,
+                        }}
+                      >
+                        {visibleCarouselIds.map((id, idx) => {
+                          const isActive = idx === activeCarouselIndex;
+                          return (
+                            <View
+                              key={id}
+                              style={{
+                                width: isActive ? 20 : 6,
+                                height: 6,
+                                borderRadius: 999,
+                                backgroundColor: isActive
+                                  ? isDark
+                                    ? t.primaryAccent
+                                    : t.heroAccent
+                                  : isDark
+                                    ? t.border
+                                    : "#D6CEC0",
+                              }}
+                            />
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                </React.Fragment>
+              );
+            }
+
+            const node = sectionNodes[sectionId];
+            if (!node) return null;
             if (showBusinessHeading) {
               businessHeadingRendered = true;
             }
@@ -1233,10 +2570,14 @@ export default function WelcomeScreen() {
               <React.Fragment key={sectionId}>
                 {showBusinessHeading && (
                   <Text
-                    style={[
-                      styles.sectionHeading,
-                      { color: colors.mutedForeground, marginTop: 4 },
-                    ]}
+                    style={{
+                      fontSize: 13,
+                      fontFamily: "Inter_700Bold",
+                      letterSpacing: 1.1,
+                      textTransform: "uppercase",
+                      color: t.sectionHeading,
+                      marginTop: 4,
+                    }}
                   >
                     BUSINESS OVERVIEW
                   </Text>
@@ -1247,492 +2588,89 @@ export default function WelcomeScreen() {
           });
         })()}
 
+        {/* Empty state if all sections hidden */}
         {allSectionsHidden && (
           <View
-            style={[
-              styles.emptyStateCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
+            style={{
+              backgroundColor: t.surface,
+              borderRadius: t.cardRadius,
+              borderCurve: "continuous",
+              borderWidth: t.cardBorderWidth,
+              borderColor: t.border,
+              padding: 24,
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 12,
+              marginTop: 12,
+              boxShadow: t.cardShadow,
+            }}
           >
-            <View style={[styles.emptyStateIcon, { backgroundColor: `${colors.primary}18` }]}>
-              <Feather name="layout" size={24} color={colors.primary} />
+            <View
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 12,
+                borderCurve: "continuous",
+                backgroundColor: t.secondaryPillBg,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <PlatformIcon
+                sfName="square.grid.2x2"
+                mdName="dashboard-customize"
+                size={24}
+                color={t.secondaryAccent}
+              />
             </View>
-            <Text style={[styles.emptyStateText, { color: colors.foreground }]}>
+            <Text
+              style={{
+                fontSize: 14,
+                fontFamily: "Inter_500Medium",
+                color: t.primaryText,
+                textAlign: "center",
+                lineHeight: 21,
+              }}
+            >
               No sections selected — Go to Settings → Home Screen Settings to add sections.
             </Text>
-            <TouchableOpacity
+            <Pressable
               onPress={() => {
                 Haptics.selectionAsync();
                 router.push("/settings/home");
               }}
-              style={[styles.emptyStateBtn, { backgroundColor: colors.primary }]}
-              activeOpacity={0.85}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingHorizontal: 16,
+                paddingVertical: 11,
+                borderRadius: 12,
+                borderCurve: "continuous",
+                backgroundColor: t.primaryAccent,
+                marginTop: 4,
+                transform: [{ scale: pressed ? 0.97 : 1 }],
+              })}
             >
-              <Feather name="sliders" size={15} color="#fff" />
-              <Text style={styles.emptyStateBtnText}>Home Screen Settings</Text>
-            </TouchableOpacity>
+              <PlatformIcon
+                sfName="slider.horizontal.3"
+                mdName="tune"
+                size={16}
+                color={t.primaryAccentText}
+              />
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontFamily: "Inter_700Bold",
+                  color: t.primaryAccentText,
+                }}
+              >
+                Home Screen Settings
+              </Text>
+            </Pressable>
           </View>
         )}
       </ScrollView>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: 14 },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
-  headerSubtitle: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#FFFFFFCC", marginTop: 1 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headerDateBox: {
-    backgroundColor: "#FFFFFF24",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  headerDateText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#fff" },
-  headerRefreshBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: "#FFFFFF24",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  overviewStrip: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  overviewStripTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  overviewStripSub: { fontSize: 11, fontFamily: "Inter_500Medium", marginTop: 1 },
-  overviewRefreshBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  overviewRefreshText: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  scrollContent: { padding: 14, gap: 12 },
-  heroSection: { gap: 10 },
-  heroOrderBtn: {
-    minHeight: 56,
-    borderRadius: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  heroPlusCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#222222",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heroOrderText: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#222222" },
-  quickGrid: { gap: 10 },
-  quickRow: { flexDirection: "row", gap: 10 },
-  quickActionBox: {
-    flex: 1,
-    minHeight: 56,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 6,
-  },
-  quickBoxLeft: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  quickBoxText: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: "Inter_700Bold",
-  },
-  dueBadge: {
-    flexShrink: 0,
-    backgroundColor: "#F9E219",
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 100,
-  },
-  dueBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#17141D" },
-  draftsCountBadge: {
-    flexShrink: 0,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 100,
-  },
-  draftsCountText: { fontSize: 10, fontFamily: "Inter_700Bold" },
-  sectionHeading: { fontSize: 11, fontFamily: "Inter_700Bold", letterSpacing: 1 },
-  reminderCard: {
-    backgroundColor: "#dc2626",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
-  reminderTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  reminderIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "#FFFFFF24",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  reminderTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
-  reminderSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#FFFFFFDD", marginTop: 2 },
-  reminderDismissBtn: { padding: 4 },
-  checkNowBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#fff",
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  checkNowBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#dc2626" },
-  expiryCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-    gap: 10,
-  },
-  expiryHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  expiryTitleWrap: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
-  expiryIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  expiryCardTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  expiryCardSub: { fontSize: 11, fontFamily: "Inter_500Medium" },
-  openStockPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  openStockPillText: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  expiryEmptyText: { fontSize: 13, fontFamily: "Inter_400Regular" },
-  expiryCountsRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-  countPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  countPillText: { fontSize: 11, fontFamily: "Inter_700Bold" },
-  expiryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  expiryProductName: { fontSize: 13, fontFamily: "Inter_700Bold" },
-  expiryBatchMeta: { fontSize: 11, fontFamily: "Inter_500Medium" },
-  expiryBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 100 },
-  expiryBadgeText: { fontSize: 11, fontFamily: "Inter_700Bold" },
-  noExpirySection: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 10,
-    gap: 6,
-  },
-  noExpirySectionTitle: {
-    fontSize: 10,
-    fontFamily: "Inter_700Bold",
-    color: "#6B6470",
-    letterSpacing: 0.7,
-  },
-  noExpiryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  noExpiryProduct: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  noExpiryQty: { fontSize: 12, fontFamily: "Inter_700Bold", color: "#6B6470" },
-  toggleExpiryBtn: { alignItems: "center", paddingTop: 2 },
-  toggleExpiryText: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  summaryCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
-  cardIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cardBody: { flex: 1, gap: 4 },
-  cardTitle: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  cardValue: { fontSize: 14, fontFamily: "Inter_700Bold", lineHeight: 20 },
-  purchasedRow: { gap: 3 },
-  purchasedVal: { fontSize: 14, fontFamily: "Inter_700Bold" },
-  deliveryVerifyLineBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 4,
-  },
-  deliveryVerifyLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 4,
-  },
-  deliveryVerifyText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  allOkStrip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  allOkStripText: { fontSize: 13, fontFamily: "Inter_600SemiBold", flex: 1 },
-  reportTile: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 13,
-    paddingHorizontal: 12,
-  },
-  reportTileLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", flex: 1 },
-  emptyStateCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    marginTop: 16,
-  },
-  emptyStateIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyStateText: {
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-    textAlign: "center",
-    lineHeight: 21,
-  },
-  emptyStateBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    marginTop: 4,
-  },
-  emptyStateBtnText: {
-    color: "#fff",
-    fontSize: 14,
-    fontFamily: "Inter_700Bold",
-  },
-  purchasedM3Card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
-  purchasedHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  purchasedIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  purchasedCardTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  purchasedSplitRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  purchasedMetricCol: { flex: 1, gap: 2 },
-  purchasedMetricLabel: { fontSize: 11, fontFamily: "Inter_500Medium" },
-  purchasedMetricVal: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  purchasedVertDivider: { width: 1, height: 34 },
-  verifyStripBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  verifyStripText: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  absSnapshotCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-    gap: 10,
-  },
-  absCardHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  absEmptyText: {
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-    paddingVertical: 4,
-  },
-  absSubCardsWrap: { gap: 10 },
-  absSubCard: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
-    gap: 9,
-  },
-  absRow1: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  absPolicyName: {
-    flex: 1,
-    fontSize: 15,
-    fontFamily: "Inter_700Bold",
-  },
-  absDiscountPill: {
-    backgroundColor: "#F9E219",
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 100,
-  },
-  absDiscountPillText: {
-    color: "#222222",
-    fontSize: 11,
-    fontFamily: "Inter_700Bold",
-  },
-  absProgressRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  absProgressTrack: {
-    flex: 1,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#E5E7EB",
-    overflow: "hidden",
-  },
-  absProgressFill: {
-    height: "100%",
-    borderRadius: 4,
-  },
-  absPercentText: {
-    fontSize: 12,
-    fontFamily: "Inter_700Bold",
-  },
-  absMetricsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    gap: 10,
-  },
-  absMetricCol: { gap: 2 },
-  absMetricLabel: { fontSize: 11, fontFamily: "Inter_500Medium" },
-  absConsumedVal: { fontSize: 14, fontFamily: "Inter_700Bold" },
-  absRemainingVal: { fontSize: 17, fontFamily: "Inter_700Bold" },
-  absBottomRow: {
-    borderTopWidth: 1,
-    paddingTop: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  absTotalText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  absDateWrap: { flexDirection: "row", alignItems: "center", gap: 4 },
-  absLastDateText: { fontSize: 12 },
-  creditSnapshotCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-    gap: 10,
-  },
-  creditHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  creditTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  creditCountPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 100,
-  },
-  creditCountPillText: { fontSize: 11, fontFamily: "Inter_700Bold" },
-  creditAllPaidRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 4,
-  },
-  creditAllPaidText: {
-    fontSize: 13,
-    fontFamily: "Inter_700Bold",
-    color: "#4f7942",
-  },
-  creditDueRow: { gap: 2 },
-  creditTotalDueVal: { fontSize: 20, fontFamily: "Inter_700Bold" },
-  creditPaidVal: { fontSize: 14, fontFamily: "Inter_700Bold" },
-  creditUnpaidVal: { fontSize: 17, fontFamily: "Inter_700Bold" },
-  creditOverdueText: { fontSize: 12 },
-});

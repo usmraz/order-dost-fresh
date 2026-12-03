@@ -1,6 +1,7 @@
 import { Category, CategoryDiscountRates, Product } from "@/constants/defaultData";
 import { ABSPolicy, ArchivedOrder } from "@/context/AppDataContext";
 import { DEFAULT_WHT_RATE } from "@/context/OrderContext";
+import { cartonsToPacks } from "@/utils/packQuantity";
 import { buildGroupKey, normalizeCode } from "@/utils/priceListPdf";
 
 export type ReportDatePreset = "today" | "week" | "month" | "custom";
@@ -463,6 +464,7 @@ export interface ProductCodeBreakdown {
   productName: string;
   isInactive: boolean;
   totalCtns: number;
+  totalPacks: number;
   totalNetValue: number;
 }
 
@@ -470,6 +472,7 @@ export interface ProductSalesGroup {
   groupKey: string;
   displayTitle: string;
   totalCtns: number;
+  totalPacks: number;
   totalNetValue: number;
   orderCount: number;
   codes: ProductCodeBreakdown[];
@@ -515,6 +518,7 @@ export function computeProductSalesGroups(
       groupKey: string;
       displayTitle: string;
       totalCtns: number;
+      totalPacks: number;
       totalNetValue: number;
       orderIds: Set<string>;
       codeMap: Map<string, ProductCodeBreakdown>;
@@ -524,6 +528,7 @@ export function computeProductSalesGroups(
   for (const order of orders) {
     const rows = getItemReportRows(order, products, categoryDiscounts, absPolicies);
     for (const row of rows) {
+      const rowPacks = cartonsToPacks(row.quantity, row.packSize);
       const desc = resolveProductGroupDescriptor(row.productCode, row.productName, products);
       let group = groupMap.get(desc.groupKey);
       if (!group) {
@@ -531,6 +536,7 @@ export function computeProductSalesGroups(
           groupKey: desc.groupKey,
           displayTitle: desc.displayTitle,
           totalCtns: 0,
+          totalPacks: 0,
           totalNetValue: 0,
           orderIds: new Set<string>(),
           codeMap: new Map<string, ProductCodeBreakdown>(),
@@ -539,6 +545,7 @@ export function computeProductSalesGroups(
       }
 
       group.totalCtns += row.quantity;
+      group.totalPacks += rowPacks;
       group.totalNetValue += row.netValue;
       group.orderIds.add(order.id);
 
@@ -546,6 +553,7 @@ export function computeProductSalesGroups(
       const existingCode = group.codeMap.get(codeKey);
       if (existingCode) {
         existingCode.totalCtns += row.quantity;
+        existingCode.totalPacks += rowPacks;
         existingCode.totalNetValue += row.netValue;
       } else {
         group.codeMap.set(codeKey, {
@@ -553,6 +561,7 @@ export function computeProductSalesGroups(
           productName: row.productName,
           isInactive: desc.isInactive,
           totalCtns: row.quantity,
+          totalPacks: rowPacks,
           totalNetValue: row.netValue,
         });
       }
@@ -564,6 +573,7 @@ export function computeProductSalesGroups(
       groupKey: g.groupKey,
       displayTitle: g.displayTitle,
       totalCtns: g.totalCtns,
+      totalPacks: g.totalPacks,
       totalNetValue: g.totalNetValue,
       orderCount: g.orderIds.size,
       codes: Array.from(g.codeMap.values()).sort((a, b) =>

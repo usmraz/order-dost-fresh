@@ -1,13 +1,10 @@
-import {
- useTheme } from "@/context/ThemeContext";
+import { getCardStyle } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
 import { REPORT_MONTH_NAMES } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
-import { StyleSheet,
- TouchableOpacity,
- View ,
-} from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { Text } from "@/components/ScaledText";
 
 const SHORT_MONTHS = [
@@ -28,28 +25,23 @@ export function MonthYearFilterCard({
   onSelectMonth,
   onSelectYear,
 }: MonthYearFilterCardProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.card, borderColor: colors.border },
-      ]}
-    >
+    <View style={[getCardStyle(isDark, 16), styles.card]}>
       {/* Year Selector */}
       <View style={styles.yearHeaderRow}>
-        <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>YEAR</Text>
+        <Text style={[styles.filterLabel, { color: colors.sectionHeading }]}>YEAR</Text>
         <View style={styles.yearStepper}>
           <TouchableOpacity
             onPress={() => {
               Haptics.selectionAsync();
               onSelectYear(selectedYear - 1);
             }}
-            style={[styles.yearBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+            style={[styles.yearBtn, { backgroundColor: colors.pillBg, borderColor: colors.divider }]}
             activeOpacity={0.75}
           >
-            <Feather name="chevron-left" size={16} color={colors.primary} />
+            <Feather name="chevron-left" size={16} color={colors.pillText} />
           </TouchableOpacity>
           <Text style={[styles.yearValue, { color: colors.foreground }]}>{selectedYear}</Text>
           <TouchableOpacity
@@ -57,16 +49,16 @@ export function MonthYearFilterCard({
               Haptics.selectionAsync();
               onSelectYear(selectedYear + 1);
             }}
-            style={[styles.yearBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+            style={[styles.yearBtn, { backgroundColor: colors.pillBg, borderColor: colors.divider }]}
             activeOpacity={0.75}
           >
-            <Feather name="chevron-right" size={16} color={colors.primary} />
+            <Feather name="chevron-right" size={16} color={colors.pillText} />
           </TouchableOpacity>
         </View>
       </View>
 
       {/* Month Grid (12 months) */}
-      <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>
+      <Text style={[styles.filterLabel, { color: colors.sectionHeading }]}>
         MONTH · {REPORT_MONTH_NAMES[selectedMonth].toUpperCase()}
       </Text>
       <View style={styles.monthGrid}>
@@ -82,8 +74,8 @@ export function MonthYearFilterCard({
               style={[
                 styles.monthPill,
                 {
-                  backgroundColor: isSelected ? "#7A2B83" : colors.secondary,
-                  borderColor: isSelected ? "#7A2B83" : colors.border,
+                  backgroundColor: isSelected ? colors.primary : colors.pillBg,
+                  borderColor: isSelected ? colors.primary : colors.divider,
                 },
               ]}
               activeOpacity={0.8}
@@ -91,7 +83,7 @@ export function MonthYearFilterCard({
               <Text
                 style={[
                   styles.monthPillText,
-                  { color: isSelected ? "#FFFFFF" : colors.foreground },
+                  { color: isSelected ? "#FFFFFF" : colors.pillText },
                 ]}
               >
                 {label}

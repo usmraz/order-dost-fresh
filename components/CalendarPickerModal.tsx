@@ -1,5 +1,5 @@
-import {
- useTheme } from "@/context/ThemeContext";
+import { getCardStyle } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
 import { parseYMD,
  REPORT_MONTH_NAMES,
  REPORT_WEEKDAYS,
@@ -36,7 +36,7 @@ export function CalendarPickerModal({
   onSelect,
   onClose,
 }: CalendarPickerModalProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
   const [calendarMonth, setCalendarMonth] = useState(new Date().getMonth());
 
@@ -89,7 +89,7 @@ export function CalendarPickerModal({
         <TouchableOpacity
           activeOpacity={1}
           onPress={() => {}}
-          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
+          style={[getCardStyle(isDark, 18), styles.card]}
         >
           <View style={styles.topRow}>
             <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>

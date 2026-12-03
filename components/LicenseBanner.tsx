@@ -2,6 +2,7 @@ import { OFFLINE_BANNER_TEXT } from "@/utils/license";
 import { Feather } from "@expo/vector-icons";
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ScaledText";
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function LicenseBanner({ type, daysLeft, graceDaysLeft, onCheckAgain }: Props) {
+  const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
   const [checkMessage, setCheckMessage] = useState("");
 
@@ -38,7 +40,7 @@ export function LicenseBanner({ type, daysLeft, graceDaysLeft, onCheckAgain }: P
         ? `Offline grace (${graceDaysLeft} day${graceDaysLeft === 1 ? "" : "s"} left) — Connect to verify license`
         : OFFLINE_BANNER_TEXT;
     return (
-      <View style={[styles.banner, { backgroundColor: "#78350f" }]}>
+      <View style={[styles.banner, { backgroundColor: "#78350f", paddingTop: 7 + insets.top }]}>
         <Feather name="wifi-off" size={13} color="#fef3c7" />
         <Text style={styles.text}>{message}</Text>
       </View>
@@ -58,7 +60,7 @@ export function LicenseBanner({ type, daysLeft, graceDaysLeft, onCheckAgain }: P
   }
 
   return (
-    <View style={[styles.banner, { backgroundColor: isUrgent ? "#7f1d1d" : "#78350f" }]}>
+    <View style={[styles.banner, { backgroundColor: isUrgent ? "#7f1d1d" : "#78350f", paddingTop: 7 + insets.top }]}>
       <Feather name="clock" size={13} color="#fef3c7" />
       <Text style={styles.text}>{trialText}</Text>
       <Pressable

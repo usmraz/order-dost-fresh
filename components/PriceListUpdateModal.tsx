@@ -2,6 +2,7 @@ import {
  CATEGORIES,
  Category,
  Product } from "@/constants/defaultData";
+import { getPrimaryCtaStyle } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import {
   applyPriceListUpdates,
@@ -383,7 +384,7 @@ export function PriceListUpdateModal({
               </View>
               <TouchableOpacity
                 onPress={onClose}
-                style={[styles.doneBtn, { backgroundColor: colors.primary }]}
+                style={[styles.doneBtn, getPrimaryCtaStyle(false, 50)]}
                 activeOpacity={0.85}
               >
                 <Text style={styles.doneBtnText}>Done</Text>
@@ -1460,17 +1461,17 @@ export function PriceListUpdateModal({
                 disabled={applying || unresolvedSamePdfCount > 0}
                 style={[
                   styles.applyBtn,
+                  getPrimaryCtaStyle(false, 52),
                   {
-                    backgroundColor: colors.primary,
                     opacity: applying || unresolvedSamePdfCount > 0 ? 0.55 : 1,
                   },
                 ]}
                 activeOpacity={0.85}
               >
                 {applying ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color="#0B1120" />
                 ) : (
-                  <Feather name="check-square" size={17} color="#fff" />
+                  <Feather name="check-square" size={17} color="#0B1120" />
                 )}
                 <Text style={styles.applyBtnText}>
                   {applying
@@ -1701,7 +1702,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
   },
-  applyBtnText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
+  applyBtnText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#0B1120" },
 
   resultContainer: { flex: 1, justifyContent: "center", padding: 20 },
   resultCard: {
@@ -1738,5 +1739,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 6,
   },
-  doneBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
+  doneBtnText: { color: "#0B1120", fontSize: 15, fontFamily: "Inter_700Bold" },
 });

@@ -1,7 +1,10 @@
-import {
- useAppData } from "@/context/AppDataContext";
+import { ScreenBackground, ScreenHeader, SectionHeader } from "@/components/DesignSystem";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import { sortByDate, useSortOrder } from "@/utils/sortPreferences";
 import {
   buildOrderNumberMap,
   computeProductSalesGroups,
@@ -52,15 +55,15 @@ const DATE_PRESETS: { key: ReportDatePreset; label: string }[] = [
 const TYPE_FILTERS: ReportTypeFilter[] = ["All", "Cash", "ABS", "Credit", "BG"];
 
 export default function OrderReportScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data } = useAppData();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [datePreset, setDatePreset] = useState<ReportDatePreset>("month");
   const [customStartDate, setCustomStartDate] = useState<string>(getTodayYMD());
   const [customEndDate, setCustomEndDate] = useState<string>(getTodayYMD());
   const [typeFilter, setTypeFilter] = useState<ReportTypeFilter>("All");
+  const [sortOrder, toggleSortOrder] = useSortOrder("order_report", "desc");
 
   const [datePickerTarget, setDatePickerTarget] = useState<"start" | "end" | null>(null);
   const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
@@ -75,12 +78,13 @@ export default function OrderReportScreen() {
   );
 
   const filteredOrders = useMemo(() => {
-    return data.orders.filter((order) => {
+    const matched = data.orders.filter((order) => {
       if (!isOrderInRange(order.date, rangeStart, rangeEnd)) return false;
       if (typeFilter !== "All" && order.paymentMode !== typeFilter) return false;
       return true;
     });
-  }, [data.orders, rangeStart, rangeEnd, typeFilter]);
+    return sortByDate(matched, (o) => o.date, sortOrder);
+  }, [data.orders, rangeStart, rangeEnd, typeFilter, sortOrder]);
 
   const summary = useMemo(() => {
     let totalFinal = 0;
@@ -191,18 +195,12 @@ export default function OrderReportScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Order Report</Text>
-            <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>{dateRangeLabel}</Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Order Report"
+        subtitle={dateRangeLabel}
+        showBack
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -212,13 +210,11 @@ export default function OrderReportScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Filters Card */}
-        <View
-          style={[
-            styles.filterCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.filterLabel, { color: colors.mutedForeground }]}>DATE FILTER</Text>
+        <View style={[getCardStyle(isDark, 18), styles.filterCard]}>
+          <View style={styles.filterHeaderRow}>
+            <SectionHeader>DATE FILTER</SectionHeader>
+            <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
+          </View>
           <View style={styles.presetRow}>
             {DATE_PRESETS.map((opt) => {
               const active = datePreset === opt.key;
@@ -232,8 +228,8 @@ export default function OrderReportScreen() {
                   style={[
                     styles.presetPill,
                     {
-                      backgroundColor: active ? colors.primary : colors.secondary,
-                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary : colors.pillBg,
+                      borderColor: active ? colors.primary : colors.divider,
                     },
                   ]}
                   activeOpacity={0.8}
@@ -241,7 +237,7 @@ export default function OrderReportScreen() {
                   <Text
                     style={[
                       styles.presetPillText,
-                      { color: active ? "#fff" : colors.foreground },
+                      { color: active ? "#fff" : colors.pillText },
                     ]}
                   >
                     {opt.label}
@@ -361,14 +357,15 @@ export default function OrderReportScreen() {
             disabled={exportingPdf}
             style={[
               styles.exportBtn,
-              { backgroundColor: colors.primary, opacity: exportingPdf ? 0.7 : 1 },
+              getPrimaryCtaStyle(false, 48),
+              { opacity: exportingPdf ? 0.7 : 1 },
             ]}
             activeOpacity={0.85}
           >
             {exportingPdf ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color="#0B1120" />
             ) : (
-              <Feather name="file-text" size={16} color="#fff" />
+              <Feather name="file-text" size={16} color="#0B1120" />
             )}
             <Text style={styles.exportBtnText}>
               {exportingPdf ? "Generating A4 PDF..." : "Export A4 PDF - All Orders"}
@@ -591,8 +588,8 @@ export default function OrderReportScreen() {
                     </Text>
                   </View>
                   <Text style={[styles.groupSubTotal, { color: colors.mutedForeground }]}>
-                    Total: {group.totalCtns} {group.totalCtns === 1 ? "ctn" : "ctns"} across{" "}
-                    {group.orderCount} {group.orderCount === 1 ? "order" : "orders"}
+                    Qty (Packs): {group.totalPacks} · {group.orderCount}{" "}
+                    {group.orderCount === 1 ? "order" : "orders"}
                   </Text>
                   <View style={[styles.codeBreakdownList, { borderTopColor: colors.border }]}>
                     {group.codes.map((c) => (
@@ -625,8 +622,7 @@ export default function OrderReportScreen() {
                         <Text
                           style={[styles.codeBreakdownStats, { color: colors.mutedForeground }]}
                         >
-                          {c.totalCtns} {c.totalCtns === 1 ? "ctn" : "ctns"} ·{" "}
-                          {fmtRs(c.totalNetValue)}
+                          {c.totalPacks} · {fmtRs(c.totalNetValue)}
                         </Text>
                       </View>
                     ))}
@@ -719,7 +715,7 @@ export default function OrderReportScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -775,7 +771,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
   },
-  exportBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
+  exportBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#0B1120" },
 
   tableCard: { borderRadius: 12, borderWidth: 1, overflow: "hidden" },
   tableTopHeader: {
@@ -784,6 +780,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 14,
     paddingVertical: 11,
+  },
+  filterHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   tableTitle: { fontSize: 14, fontFamily: "Inter_700Bold" },
   tableHint: { fontSize: 11, fontFamily: "Inter_500Medium" },

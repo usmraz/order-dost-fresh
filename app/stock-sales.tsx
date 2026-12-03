@@ -1,9 +1,14 @@
-import {
- CalendarPickerModal } from "@/components/CalendarPickerModal";
+import { CalendarPickerModal } from "@/components/CalendarPickerModal";
+import { PrimaryCtaButton, ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { getCardStyle } from "@/constants/colors";
+import { useActivityLog } from "@/context/ActivityLogContext";
 import { useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
+import { buildScopedStockSnapshot } from "@/utils/activityLog";
 import { confirmAction } from "@/utils/confirm";
+import { sortByDate, useSortOrder } from "@/utils/sortPreferences";
 import {
   formatStockDate,
   getProductAppStock,
@@ -30,11 +35,12 @@ import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function StockSalesEntryScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data } = useAppData();
-  const { batches, applySalesEntries } = useStock();
+  const { batches, adjustments, nextBatchSequence, applySalesEntries } = useStock();
+  const { recordActivity } = useActivityLog();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
+  const [sortOrder, toggleSortOrder] = useSortOrder("stock_sales", "desc");
 
   const [saleDate, setSaleDate] = useState(getTodayYMDLocal());
   const [datePickerVisible, setDatePickerVisible] = useState(false);
@@ -108,6 +114,19 @@ export default function StockSalesEntryScreen() {
       .filter((e) => e.quantitySold > 0);
   }, [stockedProducts, saleQtyMap]);
 
+  const productNameByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of data.products) {
+      map.set(normalizeStockCode(p.code), p.name);
+    }
+    return map;
+  }, [data.products]);
+
+  const recentSalesHistory = useMemo(() => {
+    const salesOnly = adjustments.filter((a) => a.method === "SalesEntry");
+    return sortByDate(salesOnly, (a) => a.date, sortOrder);
+  }, [adjustments, sortOrder]);
+
   const totalSoldUnits = useMemo(
     () => pendingEntries.reduce((sum, e) => sum + e.quantitySold, 0),
     [pendingEntries]
@@ -125,37 +144,60 @@ export default function StockSalesEntryScreen() {
       return;
     }
 
-    applySalesEntries(
-      saleDate,
-      pendingEntries.map((e) => ({
-        productCode: e.productCode,
-        productName: e.productName,
-        quantitySold: e.quantitySold,
-      }))
-    );
+    const first = pendingEntries[0];
+    const targetSummary =
+      pendingEntries.length === 1
+        ? first.productName
+        : `${first.productName} (+${pendingEntries.length - 1} more)`;
 
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setSavedVisible(true);
-    navTimerRef.current = setTimeout(() => {
-      router.back();
-    }, 650);
+    confirmAction(
+      "Confirm Stock Sales",
+      `Deduct ${totalSoldUnits} from stock for ${targetSummary}?`,
+      () => {
+        const codes = pendingEntries.map((e) => e.productCode);
+        const totalBefore = pendingEntries.reduce((s, e) => s + e.appStock, 0);
+        const revertPayload = buildScopedStockSnapshot(
+          codes,
+          batches,
+          adjustments,
+          nextBatchSequence
+        );
+
+        applySalesEntries(
+          saleDate,
+          pendingEntries.map((e) => ({
+            productCode: e.productCode,
+            productName: e.productName,
+            quantitySold: e.quantitySold,
+          }))
+        );
+
+        recordActivity({
+          action: "Update Stock",
+          amountText: `-${totalSoldUnits} qty`,
+          targetLabel: targetSummary,
+          previousValue: `${totalBefore} in stock`,
+          newValue: `${Math.max(0, totalBefore - totalSoldUnits)} in stock`,
+          revertPayload,
+        });
+
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setSavedVisible(true);
+        navTimerRef.current = setTimeout(() => {
+          router.back();
+        }, 650);
+      },
+      "Confirm"
+    );
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Sales Entry (Stock Out)</Text>
-            <Text style={[styles.headerSub, { color: "#FFFFFFCC" }]}>
-              FIFO deduction per product · {totalSoldUnits} ctns selected
-            </Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Sales Entry (Stock Out)"
+        subtitle={`FIFO deduction per product · ${totalSoldUnits} ctns selected`}
+        showBack
+      />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -171,10 +213,7 @@ export default function StockSalesEntryScreen() {
             Haptics.selectionAsync();
             setDatePickerVisible(true);
           }}
-          style={[
-            styles.dateCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
+          style={[getCardStyle(isDark, 14), styles.dateCard]}
           activeOpacity={0.8}
         >
           <View style={[styles.dateIcon, { backgroundColor: `${colors.primary}18` }]}>
@@ -195,7 +234,7 @@ export default function StockSalesEntryScreen() {
         <View
           style={[
             styles.searchBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            { backgroundColor: colors.inputBg, borderColor: colors.input },
           ]}
         >
           <Feather name="search" size={16} color={colors.mutedForeground} />
@@ -244,11 +283,11 @@ export default function StockSalesEntryScreen() {
               <View
                 key={item.code}
                 style={[
+                  getCardStyle(isDark, 16),
                   styles.card,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: sold > 0 ? colors.primary : colors.border,
-                    borderWidth: sold > 0 ? 1.8 : 1,
+                  sold > 0 && {
+                    borderColor: colors.primary,
+                    borderWidth: 1.8,
                   },
                 ]}
               >
@@ -350,23 +389,57 @@ export default function StockSalesEntryScreen() {
           </View>
         )}
 
-        <TouchableOpacity
+        <PrimaryCtaButton
+          label={`Confirm Sales Entry (${pendingEntries.length} ${
+            pendingEntries.length === 1 ? "product" : "products"
+          })`}
+          iconName="check"
           onPress={handleConfirm}
           disabled={savedVisible || stockedProducts.length === 0}
-          style={[
-            styles.confirmBtn,
-            {
-              backgroundColor: colors.accent,
-              opacity: savedVisible || stockedProducts.length === 0 ? 0.6 : 1,
-            },
-          ]}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.confirmBtnText}>
-            Confirm Sales Entry ({pendingEntries.length}{" "}
-            {pendingEntries.length === 1 ? "product" : "products"})
-          </Text>
-        </TouchableOpacity>
+        />
+
+        {/* Recent Stock Sales History (Latest First by default) */}
+        <View style={[getCardStyle(isDark, 16), styles.historyCard]}>
+          <View style={styles.historyHeaderRow}>
+            <Text style={[styles.historyTitle, { color: colors.titleText }]}>
+              Recent Stock Sales ({recentSalesHistory.length})
+            </Text>
+            <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
+          </View>
+          {recentSalesHistory.length === 0 ? (
+            <Text style={[styles.historyEmptyText, { color: colors.mutedForeground }]}>
+              Recorded FIFO sales entries will appear here.
+            </Text>
+          ) : (
+            recentSalesHistory.map((adj, idx) => {
+              const pName =
+                productNameByCode.get(normalizeStockCode(adj.productCode)) ??
+                `#${adj.productCode}`;
+              const isLast = idx === recentSalesHistory.length - 1;
+              return (
+                <View
+                  key={adj.id}
+                  style={[
+                    styles.historyRow,
+                    !isLast && { borderBottomWidth: 1, borderBottomColor: colors.divider },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.historyProduct, { color: colors.foreground }]}>
+                      {pName}
+                    </Text>
+                    <Text style={[styles.historyMeta, { color: colors.mutedForeground }]}>
+                      {formatStockDate(adj.date)} · Batch {adj.batchNo}
+                    </Text>
+                  </View>
+                  <Text style={[styles.historyDelta, { color: colors.destructive }]}>
+                    {adj.quantityChange} ctn
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
       </ScrollView>
 
       <CalendarPickerModal
@@ -379,7 +452,7 @@ export default function StockSalesEntryScreen() {
         }}
         onClose={() => setDatePickerVisible(false)}
       />
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -490,4 +563,22 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   confirmBtnText: { color: "#222222", fontSize: 15, fontFamily: "Inter_700Bold" },
+  historyCard: { gap: 8 },
+  historyHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  historyTitle: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  historyEmptyText: { fontSize: 12, fontFamily: "Inter_400Regular", paddingVertical: 4 },
+  historyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+  },
+  historyProduct: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  historyMeta: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  historyDelta: { fontSize: 13, fontFamily: "Inter_700Bold" },
 });

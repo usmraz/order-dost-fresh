@@ -1,5 +1,11 @@
 import {
- useTheme } from "@/context/ThemeContext";
+  PrimaryCtaButton,
+  ScreenBackground,
+  ScreenHeader,
+  SectionHeader,
+} from "@/components/DesignSystem";
+import { getCardStyle } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import {
   getDefaultHomeSectionPreferences,
@@ -16,18 +22,11 @@ import {
 } from "@/utils/homeSections";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
-import React,
- { useCallback,
- useEffect,
- useMemo,
- useRef,
- useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   PanResponder,
   PanResponderInstance,
-  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -54,7 +53,6 @@ interface ActiveDragState {
 export default function HomeScreenSettings() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 8;
 
   const [preferences, setPreferences] = useState<HomeSectionPreferences>(
     getDefaultHomeSectionPreferences
@@ -311,23 +309,12 @@ export default function HomeScreenSettings() {
   const isDefault = isHomeSectionPreferencesDefault(preferences);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: colors.headerBg, paddingTop: headerTopPad },
-        ]}
-      >
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View style={styles.headerTitle}>
-          <Text style={styles.headerTitleText}>Home Screen Settings</Text>
-          <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-            {enabledCount} of {HOME_SECTIONS.length} sections visible · Drag or use arrows
-          </Text>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Home Screen Settings"
+        subtitle={`${enabledCount} of ${HOME_SECTIONS.length} sections visible · Drag or use arrows`}
+        showBack
+      />
 
       <ScrollView
         scrollEnabled={draggingIndex === null}
@@ -337,23 +324,18 @@ export default function HomeScreenSettings() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
+        <View style={[getCardStyle(isDark, 14), styles.card]}>
           <View style={styles.cardHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
+            <SectionHeader>
               HOME SECTIONS ({preferences.order.length})
-            </Text>
+            </SectionHeader>
             <View
               style={[
                 styles.countBadge,
-                { backgroundColor: `${colors.primaryText}20` },
+                { backgroundColor: colors.pillBg },
               ]}
             >
-              <Text style={[styles.countBadgeText, { color: colors.primaryText }]}>
+              <Text style={[styles.countBadgeText, { color: colors.pillText }]}>
                 {enabledCount}/{HOME_SECTIONS.length} ON
               </Text>
             </View>
@@ -366,7 +348,7 @@ export default function HomeScreenSettings() {
               const isFirst = index === 0;
               const isLast = index === preferences.order.length - 1;
               const isDragged = draggingIndex === index;
-              const draggedBg = isDark ? "#331D38" : "#F5EAF7";
+              const draggedBg = isDark ? "#252D3F" : "#E3E8F7";
 
               return (
                 <Animated.View
@@ -381,7 +363,7 @@ export default function HomeScreenSettings() {
                     styles.row,
                     !isDragged && !isLast && {
                       borderBottomWidth: 1,
-                      borderBottomColor: colors.border,
+                      borderBottomColor: colors.divider,
                     },
                     !isEnabled && !isDragged && {
                       backgroundColor: isDark ? "#FFFFFF08" : "#00000005",
@@ -390,7 +372,7 @@ export default function HomeScreenSettings() {
                       styles.rowDragging,
                       {
                         backgroundColor: draggedBg,
-                        borderColor: "#7A2B83",
+                        borderColor: colors.primary,
                       },
                     ],
                     {
@@ -467,10 +449,8 @@ export default function HomeScreenSettings() {
                       style={[
                         styles.arrowBtn,
                         {
-                          borderColor: isFirst ? colors.border : `${colors.primaryText}50`,
-                          backgroundColor: isFirst
-                            ? "transparent"
-                            : `${colors.primaryText}1A`,
+                          borderColor: isFirst ? colors.divider : colors.pillBg,
+                          backgroundColor: isFirst ? "transparent" : colors.pillBg,
                           opacity: isFirst ? 0.38 : 1,
                         },
                       ]}
@@ -478,7 +458,7 @@ export default function HomeScreenSettings() {
                       <Feather
                         name="chevron-up"
                         size={18}
-                        color={isFirst ? colors.mutedForeground : colors.primaryText}
+                        color={isFirst ? colors.mutedForeground : colors.pillText}
                       />
                     </TouchableOpacity>
 
@@ -490,10 +470,8 @@ export default function HomeScreenSettings() {
                       style={[
                         styles.arrowBtn,
                         {
-                          borderColor: isLast ? colors.border : `${colors.primaryText}50`,
-                          backgroundColor: isLast
-                            ? "transparent"
-                            : `${colors.primaryText}1A`,
+                          borderColor: isLast ? colors.divider : colors.pillBg,
+                          backgroundColor: isLast ? "transparent" : colors.pillBg,
                           opacity: isLast ? 0.38 : 1,
                         },
                       ]}
@@ -501,7 +479,7 @@ export default function HomeScreenSettings() {
                       <Feather
                         name="chevron-down"
                         size={18}
-                        color={isLast ? colors.mutedForeground : colors.primaryText}
+                        color={isLast ? colors.mutedForeground : colors.pillText}
                       />
                     </TouchableOpacity>
 
@@ -509,8 +487,8 @@ export default function HomeScreenSettings() {
                       value={isEnabled}
                       disabled={!loaded || draggingIndex !== null}
                       onValueChange={(val) => handleToggle(section.id, val)}
-                      trackColor={{ false: colors.border, true: "#4f7942" }}
-                      thumbColor={isEnabled ? "#F9E219" : "#f4f3f4"}
+                      trackColor={{ false: colors.divider, true: colors.primary }}
+                      thumbColor={isEnabled ? "#FFFFFF" : "#f4f3f4"}
                     />
                   </View>
                 </Animated.View>
@@ -519,40 +497,14 @@ export default function HomeScreenSettings() {
           </View>
         </View>
 
-        <TouchableOpacity
+        <PrimaryCtaButton
+          label="Reset to Default"
+          iconName="refresh"
           onPress={handleResetToDefault}
           disabled={!loaded || isDefault}
-          activeOpacity={0.8}
-          style={[
-            styles.resetBtn,
-            {
-              backgroundColor: isDefault ? colors.secondary : colors.primary,
-              borderColor: isDefault ? colors.border : colors.primary,
-              opacity: !loaded || isDefault ? 0.65 : 1,
-            },
-          ]}
-        >
-          <Feather
-            name="rotate-ccw"
-            size={16}
-            color={isDefault ? colors.mutedForeground : "#fff"}
-          />
-          <Text
-            style={[
-              styles.resetBtnText,
-              { color: isDefault ? colors.mutedForeground : "#fff" },
-            ]}
-          >
-            Reset to Default
-          </Text>
-        </TouchableOpacity>
+        />
 
-        <View
-          style={[
-            styles.noteCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
+        <View style={[getCardStyle(isDark, 14), styles.noteCard]}>
           <Feather name="info" size={16} color={colors.mutedForeground} />
           <Text style={[styles.noteText, { color: colors.mutedForeground }]}>
             Long-press and drag the ≡ handle or tap Up / Down arrows to reorder
@@ -561,7 +513,7 @@ export default function HomeScreenSettings() {
           </Text>
         </View>
       </ScrollView>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -627,7 +579,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderRadius: 12,
     zIndex: 100,
-    shadowColor: "#7A2B83",
+    shadowColor: "#3B5BFF",
     shadowOpacity: 0.25,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },

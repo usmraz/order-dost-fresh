@@ -10,6 +10,7 @@ import * as Notifications from "expo-notifications";
 import { router, Stack, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -19,8 +20,11 @@ import { applyGlobalFontScalingCap, Text } from "@/components/ScaledText";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LicenseBanner } from "@/components/LicenseBanner";
 import { LicenseLock } from "@/components/LicenseLock";
+import { UndoToast } from "@/components/UndoToast";
+import { ActivityLogProvider } from "@/context/ActivityLogContext";
 import { AppDataProvider, useAppData } from "@/context/AppDataContext";
 import { OrderProvider } from "@/context/OrderContext";
+import { SalesTargetProvider } from "@/context/SalesTargetContext";
 import { StockProvider } from "@/context/StockContext";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import {
@@ -135,10 +139,11 @@ function RootLayoutNav({
       ) : null}
       <Stack screenOptions={{ headerBackTitle: "Back" }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="reports" options={{ headerShown: false }} />
         <Stack.Screen name="delivery-check" options={{ headerShown: false }} />
         <Stack.Screen name="order-report" options={{ headerShown: false }} />
         <Stack.Screen name="order-detail" options={{ headerShown: false }} />
-        <Stack.Screen name="order-outcome-report" options={{ headerShown: false }} />
+        <Stack.Screen name="total-purchases-report" options={{ headerShown: false }} />
         <Stack.Screen name="purchases-by-payment-mode" options={{ headerShown: false }} />
         <Stack.Screen name="purchases-by-category" options={{ headerShown: false }} />
         <Stack.Screen name="purchases-by-abs-policy" options={{ headerShown: false }} />
@@ -151,19 +156,39 @@ function RootLayoutNav({
         <Stack.Screen name="settings/abs" options={{ headerShown: false }} />
         <Stack.Screen name="settings/backup" options={{ headerShown: false }} />
         <Stack.Screen name="settings/home" options={{ headerShown: false }} />
+        <Stack.Screen name="sales-target" options={{ headerShown: false }} />
+        <Stack.Screen name="target-achievement-report" options={{ headerShown: false }} />
+        <Stack.Screen name="activity-log" options={{ headerShown: false }} />
       </Stack>
     </>
   );
 }
 
 function ThemedAppShell({ licenseStatus, onCheckAgain }: { licenseStatus: LicenseStatus; onCheckAgain: () => Promise<LicenseStatus | null> }) {
-  const { colors } = useTheme();
+  const { isDark } = useTheme();
+  const statusBg = isDark ? "#101522" : "#FFF9EF";
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    SystemUI.setBackgroundColorAsync(statusBg).catch(() => {});
+  }, [statusBg]);
+
   return (
     <>
-      <StatusBar style="light" backgroundColor={colors.headerBg} />
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.headerBg }} edges={["top", "left", "right"]}>
-        <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar
+        style={isDark ? "light" : "dark"}
+        backgroundColor="transparent"
+        translucent={true}
+      />
+      <SafeAreaView
+        style={{ flex: 1, backgroundColor: "transparent" }}
+        edges={["left", "right"]}
+      >
+        <GestureHandlerRootView
+          style={{ flex: 1, backgroundColor: "transparent" }}
+        >
           <RootLayoutNav licenseStatus={licenseStatus} onCheckAgain={onCheckAgain} />
+          <UndoToast />
         </GestureHandlerRootView>
       </SafeAreaView>
     </>
@@ -441,14 +466,14 @@ export default function RootLayout() {
   if (!appReady || !licenseStatus) {
     return (
       <SafeAreaProvider>
-        <StatusBar style="light" backgroundColor="#7A2B83" />
+        <StatusBar style="light" backgroundColor="transparent" translucent={true} />
         <SafeAreaView style={styles.loading} edges={["top", "bottom"]}>
           <View style={styles.splashLogoCircle}>
             <Text style={styles.splashLogoText}>OD</Text>
           </View>
           <Text style={styles.splashTitle}>Order Dost</Text>
           <View style={styles.splashAccentLine} />
-          <ActivityIndicator size="large" color="#F9E219" style={{ marginTop: 8 }} />
+          <ActivityIndicator size="large" color="#38BDF8" style={{ marginTop: 8 }} />
           <Text style={styles.loadingText}>Starting Order Dost...</Text>
         </SafeAreaView>
       </SafeAreaProvider>
@@ -459,8 +484,8 @@ export default function RootLayout() {
   if (licenseStatus.status === "denied") {
     return (
       <SafeAreaProvider>
-        <StatusBar style="light" backgroundColor="#0f172a" />
-        <SafeAreaView style={{ flex: 1, backgroundColor: "#0f172a" }} edges={["top", "bottom"]}>
+        <StatusBar style="light" backgroundColor="transparent" translucent={true} />
+        <SafeAreaView style={{ flex: 1, backgroundColor: "#101522" }} edges={["top", "bottom"]}>
           <LicenseLock
             deviceId={deviceId}
             code={licenseStatus.code}
@@ -480,11 +505,15 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <AppDataProvider>
             <StockProvider>
-              <ThemeProvider>
-                <OrderProvider>
-                  <ThemedAppShell licenseStatus={licenseStatus} onCheckAgain={handleTrialCheckAgain} />
-                </OrderProvider>
-              </ThemeProvider>
+              <SalesTargetProvider>
+                <ThemeProvider>
+                  <OrderProvider>
+                    <ActivityLogProvider>
+                      <ThemedAppShell licenseStatus={licenseStatus} onCheckAgain={handleTrialCheckAgain} />
+                    </ActivityLogProvider>
+                  </OrderProvider>
+                </ThemeProvider>
+              </SalesTargetProvider>
             </StockProvider>
           </AppDataProvider>
         </QueryClientProvider>
@@ -496,7 +525,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   loading: {
     flex: 1,
-    backgroundColor: "#7A2B83",
+    backgroundColor: "#101522",
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
@@ -505,13 +534,13 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#2554F5",
     alignItems: "center",
     justifyContent: "center",
   },
   splashLogoText: {
     fontSize: 28,
-    color: "#7A2B83",
+    color: "#FFFFFF",
     fontFamily: "Inter_700Bold",
   },
   splashTitle: {
@@ -523,7 +552,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 3,
     borderRadius: 2,
-    backgroundColor: "#F9E219",
+    backgroundColor: "#38BDF8",
   },
   loadingText: {
     fontSize: 14,

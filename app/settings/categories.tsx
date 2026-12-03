@@ -1,20 +1,16 @@
 import {
- KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
-import { CATEGORIES,
- Category } from "@/constants/defaultData";
+  ScreenBackground,
+  ScreenHeader,
+} from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { CATEGORIES, Category } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
-import React,
- { useState } from "react";
-import {
-  Platform,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import React, { useState } from "react";
+import { Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -26,10 +22,9 @@ interface DraftRates {
 }
 
 export default function CategoryManagerScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, updateCategory } = useAppData();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 8;
   const [editingCat, setEditingCat] = useState<Category | null>(null);
   const [draftRates, setDraftRates] = useState<DraftRates>({ Cash: "0", BG: "0", Credit: "0" });
   const [saved, setSaved] = useState<Category | null>(null);
@@ -79,16 +74,12 @@ export default function CategoryManagerScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View style={styles.headerTitle}>
-          <Text style={styles.headerTitleText}>Category Manager</Text>
-          <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>Edit discount rates</Text>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Category Manager"
+        subtitle="Edit discount rates"
+        showBack
+      />
 
       <KeyboardAwareScrollViewCompat
         contentContainerStyle={[styles.scroll, { paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 80 }]}
@@ -96,11 +87,11 @@ export default function CategoryManagerScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Column headers */}
-        <View style={[styles.tableHeaderRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.thCategory, { color: colors.mutedForeground }]}>CATEGORY</Text>
-          <Text style={[styles.thRate, { color: colors.mutedForeground }]}>CASH %</Text>
-          <Text style={[styles.thRate, { color: colors.mutedForeground }]}>BG %</Text>
-          <Text style={[styles.thRate, { color: colors.mutedForeground }]}>CREDIT %</Text>
+        <View style={[getCardStyle(isDark, 14), styles.tableHeaderRow]}>
+          <Text style={[styles.thCategory, { color: colors.sectionHeading }]}>CATEGORY</Text>
+          <Text style={[styles.thRate, { color: colors.sectionHeading }]}>CASH %</Text>
+          <Text style={[styles.thRate, { color: colors.sectionHeading }]}>BG %</Text>
+          <Text style={[styles.thRate, { color: colors.sectionHeading }]}>CREDIT %</Text>
           <View style={styles.thAction} />
         </View>
 
@@ -112,13 +103,16 @@ export default function CategoryManagerScreen() {
           return (
             <View
               key={cat}
-              style={[styles.categoryCard, {
-                backgroundColor: colors.card,
-                borderColor: isEditing ? colors.primary : colors.border,
-                borderWidth: isEditing ? 2 : 1,
-              }]}
+              style={[
+                getCardStyle(isDark, 18),
+                styles.categoryCard,
+                isEditing && {
+                  borderColor: colors.primary,
+                  borderWidth: 2,
+                },
+              ]}
             >
-              <Text style={[styles.catName, { color: colors.foreground }]}>{cat}</Text>
+              <Text style={[styles.catName, { color: colors.titleText }]}>{cat}</Text>
 
               {isEditing ? (
                 <View style={styles.editSection}>
@@ -126,7 +120,7 @@ export default function CategoryManagerScreen() {
                     {(["Cash", "BG", "Credit"] as const).map((mode) => (
                       <View key={mode} style={styles.editField}>
                         <Text style={[styles.editLabel, { color: colors.mutedForeground }]}>{mode}</Text>
-                        <View style={[styles.inputWrapper, { borderColor: colors.primary, backgroundColor: colors.background }]}>
+                        <View style={[styles.inputWrapper, { borderColor: colors.primary, backgroundColor: colors.inputBg }]}>
                           <TextInput
                             value={draftRates[mode]}
                             onChangeText={(v) => updateDraft(mode, v)}
@@ -136,14 +130,14 @@ export default function CategoryManagerScreen() {
                             placeholder="0.00"
                             placeholderTextColor={colors.mutedForeground}
                           />
-                          <Text style={[styles.pctSign, { color: colors.primary }]}>%</Text>
+                          <Text style={[styles.pctSign, { color: colors.primaryText }]}>%</Text>
                         </View>
                       </View>
                     ))}
                   </View>
 
                   {validationError !== "" && (
-                    <View style={[styles.errorRow, { backgroundColor: `${colors.destructive}15` }]}>
+                    <View style={[styles.errorRow, { backgroundColor: colors.destructiveTintBg }]}>
                       <Feather name="alert-circle" size={13} color={colors.destructive} />
                       <Text style={[styles.errorText, { color: colors.destructive }]}>{validationError}</Text>
                     </View>
@@ -152,18 +146,18 @@ export default function CategoryManagerScreen() {
                   <View style={styles.editActions}>
                     <TouchableOpacity
                       onPress={() => { setEditingCat(null); setValidationError(""); }}
-                      style={[styles.cancelBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+                      style={[styles.cancelBtn, { backgroundColor: colors.pillBg, borderColor: colors.divider }]}
                       activeOpacity={0.8}
                     >
-                      <Feather name="x" size={16} color={colors.foreground} />
-                      <Text style={[styles.cancelBtnText, { color: colors.foreground }]}>Cancel</Text>
+                      <Feather name="x" size={16} color={colors.pillText} />
+                      <Text style={[styles.cancelBtnText, { color: colors.pillText }]}>Cancel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => handleSave(cat)}
-                      style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+                      style={[styles.saveBtn, getPrimaryCtaStyle(false, 46)]}
                       activeOpacity={0.8}
                     >
-                      <Feather name="check" size={16} color="#fff" />
+                      <Feather name="check" size={16} color="#0B1120" />
                       <Text style={styles.saveBtnText}>Save</Text>
                     </TouchableOpacity>
                   </View>
@@ -174,25 +168,25 @@ export default function CategoryManagerScreen() {
                     <Text style={[styles.rateVal, { color: colors.foreground }]}>{rates.Cash}%</Text>
                     <Text style={[styles.rateMode, { color: colors.mutedForeground }]}>Cash</Text>
                   </View>
-                  <View style={[styles.rateDivider, { backgroundColor: colors.border }]} />
+                  <View style={[styles.rateDivider, { backgroundColor: colors.divider }]} />
                   <View style={styles.rateItem}>
                     <Text style={[styles.rateVal, { color: colors.foreground }]}>{rates.BG}%</Text>
                     <Text style={[styles.rateMode, { color: colors.mutedForeground }]}>BG</Text>
                   </View>
-                  <View style={[styles.rateDivider, { backgroundColor: colors.border }]} />
+                  <View style={[styles.rateDivider, { backgroundColor: colors.divider }]} />
                   <View style={styles.rateItem}>
                     <Text style={[styles.rateVal, { color: colors.foreground }]}>{rates.Credit}%</Text>
                     <Text style={[styles.rateMode, { color: colors.mutedForeground }]}>Credit</Text>
                   </View>
                   <TouchableOpacity
                     onPress={() => startEdit(cat)}
-                    style={[styles.editBtn, { backgroundColor: `${colors.primary}18` }]}
+                    style={[styles.editBtn, { backgroundColor: colors.pillBg }]}
                     activeOpacity={0.8}
                   >
                     {isSaved ? (
                       <Feather name="check" size={16} color={colors.success} />
                     ) : (
-                      <Feather name="edit-2" size={16} color={colors.primary} />
+                      <Feather name="edit-2" size={16} color={colors.pillText} />
                     )}
                   </TouchableOpacity>
                 </View>
@@ -201,7 +195,7 @@ export default function CategoryManagerScreen() {
           );
         })}
 
-        <View style={[styles.noteCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[getCardStyle(isDark, 16), styles.noteCard]}>
           <Feather name="info" size={16} color={colors.mutedForeground} />
           <Text style={[styles.noteText, { color: colors.mutedForeground }]}>
             ABS extra discount is set per policy in ABS Manager and is added on top of the Cash rate.
@@ -209,7 +203,7 @@ export default function CategoryManagerScreen() {
           </Text>
         </View>
       </KeyboardAwareScrollViewCompat>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -260,7 +254,7 @@ const styles = StyleSheet.create({
   cancelBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 11, borderRadius: 12, borderWidth: 1 },
   cancelBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   saveBtn: { flex: 2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 11, borderRadius: 12 },
-  saveBtnText: { color: "#fff", fontSize: 14, fontFamily: "Inter_700Bold" },
+  saveBtnText: { color: "#0B1120", fontSize: 14, fontFamily: "Inter_700Bold" },
   noteCard: { flexDirection: "row", alignItems: "flex-start", gap: 10, borderRadius: 12, borderWidth: 1, padding: 14, marginTop: 4 },
   noteText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19 },
 });

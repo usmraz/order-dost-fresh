@@ -1,5 +1,9 @@
-import {
- Product } from "@/constants/defaultData";
+import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { sortByDate, useSortOrder } from "@/utils/sortPreferences";
+import { Product } from "@/constants/defaultData";
+import { useActivityLog } from "@/context/ActivityLogContext";
 import {
   ArchivedOrder,
   DraftOrder,
@@ -7,26 +11,15 @@ import {
   resolveLatestOrderInChain,
   useAppData,
 } from "@/context/AppDataContext";
-import { DEFAULT_WHT_RATE,
- OrderItem,
- useOrder } from "@/context/OrderContext";
+import { DEFAULT_WHT_RATE, OrderItem, useOrder } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { router,
- useLocalSearchParams } from "expo-router";
-import React,
- { useEffect,
- useMemo,
- useState } from "react";
-import { FlatList,
- Platform,
- StyleSheet,
- TouchableOpacity,
- View ,
-} from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import React, { useEffect, useMemo, useState } from "react";
+import { FlatList, Pressable, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Text } from "@/components/ScaledText";
 
 type ArchiveModeFilter = "All" | "Cash" | "ABS" | "Credit" | "BG";
@@ -67,15 +60,16 @@ function getModeColor(paymentMode: string, cashType: string, colors: any) {
 
 export default function ArchiveScreen() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, drafts, deleteOrder, markOrderRevised, deleteDraft } = useAppData();
   const { state, loadOrderForRevision, loadDraft, setActiveDraftId } = useOrder();
+  const { recordActivity } = useActivityLog();
   const tabBarHeight = useBottomTabBarHeight();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
   const [activeTab, setActiveTab] = useState<"sent" | "drafts">(
     tab === "drafts" ? "drafts" : "sent"
   );
   const [modeFilter, setModeFilter] = useState<ArchiveModeFilter>("All");
+  const [sortOrder, toggleSortOrder] = useSortOrder("archive", "desc");
   const [expandedDraftId, setExpandedDraftId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -84,9 +78,17 @@ export default function ArchiveScreen() {
   }, [tab]);
 
   const filteredOrders = useMemo(() => {
-    if (modeFilter === "All") return data.orders;
-    return data.orders.filter((order) => order.paymentMode === modeFilter);
-  }, [data.orders, modeFilter]);
+    const matched =
+      modeFilter === "All"
+        ? data.orders
+        : data.orders.filter((order) => order.paymentMode === modeFilter);
+    return sortByDate(matched, (order) => order.date, sortOrder);
+  }, [data.orders, modeFilter, sortOrder]);
+
+  const sortedDrafts = useMemo(
+    () => sortByDate(drafts, (draft) => draft.date, sortOrder),
+    [drafts, sortOrder]
+  );
 
   const supersededOrderIds = useMemo(() => {
     const ids = new Set<string>();
@@ -122,13 +124,33 @@ export default function ArchiveScreen() {
     return `Total ${modeFilter} Orders: ${count} - Total Amount: ${fmtRs(totalAmount)}`;
   }, [filteredOrders, modeFilter, data.orders]);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = (order: ArchivedOrder) => {
+    const orderAmount = order.finalAmount ?? order.netTotal;
+    const itemSummary =
+      order.items.length > 0
+        ? `${order.items[0].productName}${
+            order.items.length > 1 ? ` (+${order.items.length - 1} more)` : ""
+          }`
+        : "0 items";
     confirmAction(
       "Delete Order",
-      "Remove this order from archive? This cannot be undone.",
+      `Delete Order (${formatDate(order.date)}, ${fmtRs(orderAmount)}, ${itemSummary})?`,
       () => {
+        const prevIndex = data.orders.findIndex((o) => o.id === order.id);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-        deleteOrder(id);
+        deleteOrder(order.id);
+        recordActivity({
+          action: "Delete Order",
+          amountText: fmtRs(orderAmount),
+          targetLabel: `Order · ${formatDate(order.date)} (${itemSummary})`,
+          previousValue: "Saved in Archive",
+          newValue: "Deleted",
+          revertPayload: {
+            kind: "deleted_order",
+            order,
+            previousIndex: prevIndex >= 0 ? prevIndex : 0,
+          },
+        });
       },
       "Delete"
     );
@@ -208,6 +230,15 @@ export default function ArchiveScreen() {
     // Always use latest active version in chain, never an old superseded order
     const targetOrder = resolveLatestOrderInChain(order, data.orders);
     const cartItems = buildCartItemsFromOrder(targetOrder);
+    const previousCartState = {
+      items: [...state.items],
+      paymentMode: state.paymentMode,
+      cashType: state.cashType,
+      selectedAbsPolicyId: state.selectedAbsPolicyId,
+      whtRate: state.whtRate,
+      revisedFrom: state.revisedFrom,
+      activeDraftId: state.activeDraftId,
+    };
 
     // Load as a brand-new fresh order (revisedFrom = null, old order stays untouched)
     loadDraft({
@@ -218,6 +249,18 @@ export default function ArchiveScreen() {
       whtRate: targetOrder.whtRate ?? DEFAULT_WHT_RATE,
       revisedFrom: null,
       activeDraftId: null,
+    });
+
+    recordActivity({
+      action: "Duplicate Order",
+      amountText: fmtRs(targetOrder.finalAmount ?? targetOrder.netTotal),
+      targetLabel: `Order · ${formatDate(targetOrder.date)} (${cartItems.length} items)`,
+      previousValue: `Cart (${previousCartState.items.length} items)`,
+      newValue: `Loaded duplicate (${cartItems.length} items)`,
+      revertPayload: {
+        kind: "duplicate_order",
+        previousCartState,
+      },
     });
 
     router.push("/(tabs)");
@@ -264,81 +307,94 @@ export default function ArchiveScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerTopRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Order Archive</Text>
-            <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-              {activeTab === "sent"
-                ? `${data.orders.length} orders saved`
-                : `${drafts.length} drafts saved`}
-            </Text>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Order Archive"
+        subtitle={
+          activeTab === "sent"
+            ? `${data.orders.length} orders saved`
+            : `${drafts.length} drafts saved`
+        }
+        showBack
+        bottomSlot={
+          <View style={styles.tabBar}>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                setActiveTab("sent");
+              }}
+              style={[
+                styles.tabPill,
+                {
+                  backgroundColor:
+                    activeTab === "sent"
+                      ? isDark
+                        ? "#FFB800"
+                        : "#FF7A00"
+                      : colors.pillBg,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.tabPillText,
+                  {
+                    color:
+                      activeTab === "sent"
+                        ? isDark
+                          ? "#141B2D"
+                          : "#FFFFFF"
+                        : colors.pillText,
+                  },
+                ]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                adjustsFontSizeToFit={false}
+              >
+                Sent Orders
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                setActiveTab("drafts");
+              }}
+              style={[
+                styles.tabPill,
+                {
+                  backgroundColor:
+                    activeTab === "drafts"
+                      ? isDark
+                        ? "#FFB800"
+                        : "#FF7A00"
+                      : colors.pillBg,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.tabPillText,
+                  {
+                    color:
+                      activeTab === "drafts"
+                        ? isDark
+                          ? "#141B2D"
+                          : "#FFFFFF"
+                        : colors.pillText,
+                  },
+                ]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                adjustsFontSizeToFit={false}
+              >
+                Drafts
+              </Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            onPress={() => {
-              Haptics.selectionAsync();
-              router.push("/order-outcome-report");
-            }}
-            style={styles.reportBtn}
-            activeOpacity={0.85}
-          >
-            <Feather name="bar-chart-2" size={13} color="#fff" />
-            <Text style={styles.reportBtnText}>Outcome Report</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            onPress={() => {
-              Haptics.selectionAsync();
-              setActiveTab("sent");
-            }}
-            style={[
-              styles.tabPill,
-              { backgroundColor: activeTab === "sent" ? "#FFFFFF" : "#FFFFFF22" },
-            ]}
-            activeOpacity={0.85}
-          >
-            <Text
-              style={[
-                styles.tabPillText,
-                { color: activeTab === "sent" ? "#7A2B83" : "#FFFFFF" },
-              ]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              adjustsFontSizeToFit={false}
-            >
-              Sent Orders
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => {
-              Haptics.selectionAsync();
-              setActiveTab("drafts");
-            }}
-            style={[
-              styles.tabPill,
-              { backgroundColor: activeTab === "drafts" ? "#FFFFFF" : "#FFFFFF22" },
-            ]}
-            activeOpacity={0.85}
-          >
-            <Text
-              style={[
-                styles.tabPillText,
-                { color: activeTab === "drafts" ? "#7A2B83" : "#FFFFFF" },
-              ]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              adjustsFontSizeToFit={false}
-            >
-              Drafts
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+        }
+      />
 
       {activeTab === "drafts" ? (
         drafts.length === 0 ? (
@@ -351,8 +407,16 @@ export default function ArchiveScreen() {
           </View>
         ) : (
           <FlatList
-            data={drafts}
+            data={sortedDrafts}
             keyExtractor={(item) => item.id}
+            ListHeaderComponent={
+              <View style={styles.draftSortRow}>
+                <Text style={[styles.totalsBarText, { color: colors.mutedForeground }]}>
+                  {sortedDrafts.length} {sortedDrafts.length === 1 ? "draft" : "drafts"}
+                </Text>
+                <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
+              </View>
+            }
             contentContainerStyle={[
               styles.list,
               { paddingBottom: tabBarHeight + 20 },
@@ -372,12 +436,7 @@ export default function ArchiveScreen() {
                   }}
                   activeOpacity={0.85}
                 >
-                  <View
-                    style={[
-                      styles.card,
-                      { backgroundColor: colors.card, borderColor: colors.border },
-                    ]}
-                  >
+                  <View style={[getCardStyle(isDark, 18), styles.card]}>
                     <View style={styles.cardTop}>
                       <View style={[styles.modeBadge, { backgroundColor: `${modeColor}18` }]}>
                         <Text style={[styles.modeText, { color: modeColor }]}>{modeLabel}</Text>
@@ -419,7 +478,7 @@ export default function ArchiveScreen() {
                       </View>
                       <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
                       <View style={styles.stat}>
-                        <Text style={[styles.statVal, { color: colors.successText }]}>
+                        <Text style={[styles.statVal, { color: colors.success }]}>
                           -{fmt(item.totalDiscount)}
                         </Text>
                         <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
@@ -436,11 +495,11 @@ export default function ArchiveScreen() {
                         }}
                         style={[
                           styles.draftContinueBtn,
-                          { backgroundColor: colors.primary },
+                          getPrimaryCtaStyle(false, 42),
                         ]}
                         activeOpacity={0.85}
                       >
-                        <Feather name="edit-3" size={14} color="#fff" />
+                        <Feather name="edit-3" size={14} color="#0B1120" />
                         <Text style={styles.draftContinueBtnText}>Continue Order</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -511,45 +570,45 @@ export default function ArchiveScreen() {
         </View>
       ) : (
         <View style={styles.sentSectionContainer}>
-          <View style={styles.filterRow}>
-            {MODE_FILTERS.map((filter) => {
-              const isSelected = modeFilter === filter;
-              return (
-                <TouchableOpacity
-                  key={filter}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setModeFilter(filter);
-                  }}
-                  style={[
-                    styles.filterPill,
-                    {
-                      backgroundColor: isSelected ? colors.primary : colors.card,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                    },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <Text
+          <View style={styles.filterToolbarRow}>
+            <View style={styles.filterRow}>
+              {MODE_FILTERS.map((filter) => {
+                const isSelected = modeFilter === filter;
+                const activeChipBg = isDark ? "#FFB800" : "#FF7A00";
+                const activeChipText = isDark ? "#141B2D" : "#FFFFFF";
+                return (
+                  <TouchableOpacity
+                    key={filter}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setModeFilter(filter);
+                    }}
                     style={[
-                      styles.filterPillText,
-                      { color: isSelected ? "#FFFFFF" : colors.foreground },
+                      styles.filterPill,
+                      {
+                        backgroundColor: isSelected ? activeChipBg : colors.pillBg,
+                        borderColor: isSelected ? activeChipBg : colors.divider,
+                      },
                     ]}
-                    numberOfLines={1}
+                    activeOpacity={0.8}
                   >
-                    {filter}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                    <Text
+                      style={[
+                        styles.filterPillText,
+                        { color: isSelected ? activeChipText : colors.pillText },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {filter}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
           </View>
 
-          <View
-            style={[
-              styles.totalsBar,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
+          <View style={[getCardStyle(isDark, 12), styles.totalsBar]}>
             <Text style={[styles.totalsBarText, { color: colors.foreground }]}>
               {filterSummaryText}
             </Text>
@@ -585,11 +644,11 @@ export default function ArchiveScreen() {
                 return (
                   <View
                     style={[
+                      getCardStyle(isDark, 18),
                       styles.card,
-                      {
-                        backgroundColor: isRevised ? colors.muted : colors.card,
-                        borderColor: colors.border,
-                        opacity: isRevised ? 0.8 : 1,
+                      isRevised && {
+                        backgroundColor: colors.muted,
+                        opacity: 0.82,
                       },
                     ]}
                   >
@@ -602,7 +661,7 @@ export default function ArchiveScreen() {
                         {formatDate(item.date)}
                       </Text>
                       <TouchableOpacity
-                        onPress={() => handleDelete(item.id)}
+                        onPress={() => handleDelete(item)}
                         style={styles.deleteBtn}
                       >
                         <Feather name="trash-2" size={15} color={colors.destructive} />
@@ -726,108 +785,145 @@ export default function ArchiveScreen() {
                     {isRevised ? (
                       item.deliveryCheck ? (
                         <View style={styles.cardButtonsWrap}>
-                          <TouchableOpacity
+                          <Pressable
                             onPress={() => {
                               Haptics.selectionAsync();
                               router.push({
                                 pathname: "/delivery-check",
-                                params: { orderId: item.id },
+                                params: { orderId: item.id, viewOnly: "1" },
                               });
                             }}
-                            style={[
-                              styles.checkDeliveryBtn,
-                              {
-                                backgroundColor: colors.secondary,
-                                borderColor: colors.border,
-                                borderWidth: 1,
-                              },
+                            style={({ pressed }) => [
+                              styles.viewDeliveryLink,
+                              { opacity: pressed ? 0.7 : 1 },
                             ]}
-                            activeOpacity={0.85}
                           >
-                            <Feather name="eye" size={14} color={colors.foreground} />
-                            <Text
-                              style={[
-                                styles.checkDeliveryBtnText,
-                                { color: colors.foreground },
-                              ]}
-                            >
+                            <Text style={styles.viewDeliveryLinkText}>
                               View Delivery
                             </Text>
-                          </TouchableOpacity>
+                          </Pressable>
                         </View>
                       ) : null
                     ) : (
                       <View style={styles.cardButtonsWrap}>
-                        <View style={styles.sentActionsRow}>
-                          <TouchableOpacity
-                            onPress={() => handleReviseAndResend(item)}
-                            style={[
-                              styles.reviseBtn,
-                              {
-                                backgroundColor: `${colors.primaryText}18`,
-                                borderColor: colors.primaryText,
-                              },
-                            ]}
-                            activeOpacity={0.8}
-                          >
-                            <Feather name="refresh-cw" size={14} color={colors.primaryText} />
-                            <Text style={[styles.reviseBtnText, { color: colors.primaryText }]}>
-                              Revise & Resend
-                            </Text>
-                          </TouchableOpacity>
+                        {/* Row 1: Check Delivery — Full-width PRIMARY */}
+                        <Pressable
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                            router.push({
+                              pathname: "/delivery-check",
+                              params: { orderId: item.id },
+                            });
+                          }}
+                          style={({ pressed }) => getPrimaryCtaStyle(pressed, 52)}
+                        >
+                          <Feather name="check-square" size={16} color="#141B2D" />
+                          <Text style={styles.checkDeliveryPrimaryText}>
+                            Check Delivery
+                          </Text>
+                        </Pressable>
 
-                          <TouchableOpacity
-                            onPress={() => {
-                              Haptics.selectionAsync();
-                              router.push({
-                                pathname: "/delivery-check",
-                                params: { orderId: item.id },
-                              });
-                            }}
-                            style={[
-                              styles.checkDeliveryBtn,
+                        {/* Row 2: Revise Order & Duplicate this Order — 50/50 SECONDARY */}
+                        <View style={styles.sentActionsRow}>
+                          <Pressable
+                            onPress={() => handleReviseAndResend(item)}
+                            style={({ pressed }) => [
+                              styles.secondaryActionTile,
                               {
-                                backgroundColor: item.deliveryCheck
-                                  ? colors.secondary
-                                  : colors.primary,
-                                borderColor: item.deliveryCheck ? colors.border : colors.primary,
-                                borderWidth: 1,
+                                backgroundColor: isDark ? "#252D3F" : "#FFFFFF",
+                                borderColor: isDark
+                                  ? "rgba(255, 255, 255, 0.14)"
+                                  : "rgba(20, 27, 45, 0.10)",
+                                shadowColor: isDark ? "#000000" : "#2E3A59",
+                                shadowOpacity: isDark ? 0.3 : 0.08,
+                                transform: [{ scale: pressed ? 0.96 : 1 }],
                               },
+                              process.env.EXPO_OS !== "ios"
+                                ? {
+                                    boxShadow: isDark
+                                      ? "0 6px 12px rgba(0, 0, 0, 0.30)"
+                                      : "0 4px 10px rgba(20, 27, 45, 0.08)",
+                                  }
+                                : null,
                             ]}
-                            activeOpacity={0.85}
                           >
                             <Feather
-                              name={item.deliveryCheck ? "eye" : "check-square"}
+                              name="refresh-cw"
                               size={14}
-                              color={item.deliveryCheck ? colors.foreground : "#fff"}
+                              color={isDark ? "#FFFFFF" : "#141B2D"}
                             />
                             <Text
                               style={[
-                                styles.checkDeliveryBtnText,
-                                { color: item.deliveryCheck ? colors.foreground : "#fff" },
+                                styles.secondaryActionTileText,
+                                { color: isDark ? "#FFFFFF" : "#141B2D" },
                               ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                              minimumFontScale={0.85}
                             >
-                              {item.deliveryCheck ? "View Delivery" : "Check Delivery"}
+                              Revise Order
                             </Text>
-                          </TouchableOpacity>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => handleRegenerateOrder(item)}
+                            style={({ pressed }) => [
+                              styles.secondaryActionTile,
+                              {
+                                backgroundColor: isDark ? "#252D3F" : "#FFFFFF",
+                                borderColor: isDark
+                                  ? "rgba(255, 255, 255, 0.14)"
+                                  : "rgba(20, 27, 45, 0.10)",
+                                shadowColor: isDark ? "#000000" : "#2E3A59",
+                                shadowOpacity: isDark ? 0.3 : 0.08,
+                                transform: [{ scale: pressed ? 0.96 : 1 }],
+                              },
+                              process.env.EXPO_OS !== "ios"
+                                ? {
+                                    boxShadow: isDark
+                                      ? "0 6px 12px rgba(0, 0, 0, 0.30)"
+                                      : "0 4px 10px rgba(20, 27, 45, 0.08)",
+                                  }
+                                : null,
+                            ]}
+                          >
+                            <Feather
+                              name="copy"
+                              size={14}
+                              color={isDark ? "#FFFFFF" : "#141B2D"}
+                            />
+                            <Text
+                              style={[
+                                styles.secondaryActionTileText,
+                                { color: isDark ? "#FFFFFF" : "#141B2D" },
+                              ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                              minimumFontScale={0.85}
+                            >
+                              Duplicate this Order
+                            </Text>
+                          </Pressable>
                         </View>
 
-                        <TouchableOpacity
-                          onPress={() => handleRegenerateOrder(item)}
-                          style={[
-                            styles.regenerateBtn,
-                            {
-                              backgroundColor: `${colors.successText}1A`,
-                              borderColor: colors.successText,
-                            },
+                        {/* Row 3: View Delivery — Small centred Orange text link */}
+                        <Pressable
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            router.push({
+                              pathname: "/delivery-check",
+                              params: { orderId: item.id, viewOnly: "1" },
+                            });
+                          }}
+                          style={({ pressed }) => [
+                            styles.viewDeliveryLink,
+                            { opacity: pressed ? 0.7 : 1 },
                           ]}
-                          activeOpacity={0.8}
                         >
-                          <Feather name="copy" size={14} color={colors.successText} />
-                          <Text style={[styles.regenerateBtnText, { color: colors.successText }]}>
-                            Regenerate Order
+                          <Text style={styles.viewDeliveryLinkText}>
+                            View Delivery
                           </Text>
-                        </TouchableOpacity>
+                        </Pressable>
                       </View>
                     )}
                   </View>
@@ -837,7 +933,7 @@ export default function ArchiveScreen() {
           )}
         </View>
       )}
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -848,27 +944,14 @@ const styles = StyleSheet.create({
   backBtn: { padding: 4 },
   headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
-  reportBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "#FFFFFF24",
-    borderWidth: 1,
-    borderColor: "#FFFFFF44",
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    flexShrink: 0,
-  },
-  reportBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#fff" },
   tabBar: { flexDirection: "row", gap: 8, marginTop: 12 },
   tabPill: {
     flex: 1,
-    height: 48,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 8,
-    borderRadius: 10,
+    borderRadius: 16,
   },
   tabPillText: { fontSize: 14, fontFamily: "Inter_700Bold" },
   draftTag: {
@@ -891,7 +974,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
   },
-  draftContinueBtnText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
+  draftContinueBtnText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#0B1120" },
   draftDeleteBtn: {
     flex: 1,
     flexDirection: "row",
@@ -904,11 +987,26 @@ const styles = StyleSheet.create({
   },
   draftDeleteBtnText: { fontSize: 13, fontFamily: "Inter_700Bold" },
   sentSectionContainer: { flex: 1 },
-  filterRow: {
+  draftSortRow: {
     flexDirection: "row",
-    gap: 6,
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  filterToolbarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
     paddingHorizontal: 14,
     paddingTop: 12,
+  },
+  filterRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
   },
   filterPill: {
     flex: 1,
@@ -962,44 +1060,47 @@ const styles = StyleSheet.create({
   netTotalRow: { borderTopWidth: 1, paddingTop: 10 },
   netTotalLabel: { fontSize: 16, fontFamily: "Inter_700Bold" },
   netTotalVal: { fontSize: 18, fontFamily: "Inter_700Bold" },
-  cardButtonsWrap: { gap: 8 },
-  regenerateBtn: {
+  cardButtonsWrap: { gap: 10 },
+  checkDeliveryPrimaryText: {
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+    color: "#141B2D",
+  },
+  sentActionsRow: { flexDirection: "row", gap: 10, alignItems: "center" },
+  secondaryActionTile: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 1,
+    paddingHorizontal: 10,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 10,
+    elevation: 3,
   },
-  regenerateBtnText: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  secondaryActionTileText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  viewDeliveryLink: {
+    alignSelf: "center",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  viewDeliveryLinkText: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    color: "#FF7A00",
+  },
   statsRow: { flexDirection: "row", alignItems: "center" },
   stat: { flex: 1, alignItems: "center", gap: 3 },
   statVal: { fontSize: 15, fontFamily: "Inter_700Bold" },
   statLabel: { fontSize: 10, fontFamily: "Inter_400Regular" },
   statDivider: { width: 1, height: 30 },
-  reviseBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  reviseBtnText: { fontSize: 13, fontFamily: "Inter_700Bold" },
-  sentActionsRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-  checkDeliveryBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  checkDeliveryBtnText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
   deliveryStatusTag: {
     flexDirection: "row",
     alignItems: "center",

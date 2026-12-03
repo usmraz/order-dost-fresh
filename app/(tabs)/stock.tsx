@@ -1,53 +1,89 @@
-import {
- CalendarPickerModal } from "@/components/CalendarPickerModal";
+import { CalendarPickerModal } from "@/components/CalendarPickerModal";
+import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { useActivityLog } from "@/context/ActivityLogContext";
 import { useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
+import { buildScopedStockSnapshot } from "@/utils/activityLog";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { Text, TextInput } from "@/components/ScaledText";
+import { exportActiveStockA4Pdf } from "@/utils/activeStockPdf";
+import { confirmAction } from "@/utils/confirm";
+import { cartonsToPacks } from "@/utils/packQuantity";
+import {
+  sortByDate,
+  sortStockBatches,
+  StockSortBy,
+  useSortOrder,
+  useStockSort,
+} from "@/utils/sortPreferences";
 import {
   formatStockDate,
   getExpiryStatusInfo,
   normalizeStockCode,
-  sortBatchesFifoOldestFirst,
   StockBatch,
 } from "@/utils/stock";
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { Href,
- router } from "expo-router";
-import React,
- { useMemo,
- useState } from "react";
+import { Href, router, useLocalSearchParams } from "expo-router";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from "react-native";
-import { Text, TextInput } from "@/components/ScaledText";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type StockTab = "active" | "history" | "audit";
 
 export default function StockScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data } = useAppData();
-  const { batches, adjustments, updateBatchDetails } = useStock();
+  const { batches, adjustments, nextBatchSequence, updateBatchDetails } = useStock();
+  const { recordActivity } = useActivityLog();
   const tabBarHeight = useBottomTabBarHeight();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
+  const insets = useSafeAreaInsets();
+  const scrollBottomPad =
+    Math.max(tabBarHeight, 66) + Math.max(Platform.OS === "web" ? 16 : insets.bottom, 16) + 24;
 
+  const params = useLocalSearchParams<{ batch?: string }>();
   const [search, setSearch] = useState("");
   const [selectedTab, setSelectedTab] = useState<StockTab>("active");
+
+  useEffect(() => {
+    if (typeof params.batch === "string") {
+      setSelectedTab("active");
+      setSearch(params.batch.trim());
+    }
+  }, [params.batch]);
+  const { sortBy: stockSortBy, sortDir: stockSortDir, cycleSortBy, toggleSortDir } =
+    useStockSort();
+  const [auditSortOrder, toggleAuditSortOrder] = useSortOrder("stock_audit", "desc");
   const [editingBatch, setEditingBatch] = useState<StockBatch | null>(null);
   const [editBatchNo, setEditBatchNo] = useState("");
   const [editExpiryDate, setEditExpiryDate] = useState<string | null>(null);
   const [expiryCalendarVisible, setExpiryCalendarVisible] = useState(false);
+  const [printingStock, setPrintingStock] = useState(false);
 
   const productNameByCode = useMemo(() => {
     const map = new Map<string, string>();
     for (const p of data.products) {
       map.set(normalizeStockCode(p.code), p.name);
+    }
+    return map;
+  }, [data.products]);
+
+  const packSizeByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of data.products) {
+      map.set(normalizeStockCode(p.code), p.packSize);
     }
     return map;
   }, [data.products]);
@@ -62,57 +98,57 @@ export default function StockScreen() {
     [batches]
   );
 
-  const groupedProducts = useMemo(() => {
+  const stockTableRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     const relevantBatches =
       selectedTab === "active"
         ? batches.filter((b) => b.quantityRemaining > 0)
         : batches;
 
-    const groups = new Map<
-      string,
-      {
-        productCode: string;
-        productName: string;
-        totalRemaining: number;
-        batches: StockBatch[];
-      }
-    >();
-
-    for (const b of relevantBatches) {
-      const matches =
-        !q ||
+    const normalizedNameMap = new Map<string, string>();
+    const normalizedPackMap = new Map<string, string>();
+    const filtered = relevantBatches.filter((b) => {
+      const key = normalizeStockCode(b.productCode) || b.productCode;
+      const resolvedName = productNameByCode.get(key) ?? b.productName;
+      normalizedNameMap.set(b.productCode, resolvedName);
+      normalizedPackMap.set(b.productCode, packSizeByCode.get(key) ?? "1");
+      if (!q) return true;
+      return (
+        resolvedName.toLowerCase().includes(q) ||
         b.productName.toLowerCase().includes(q) ||
         b.productCode.toLowerCase().includes(q) ||
-        b.batchNo.toLowerCase().includes(q);
-      if (!matches) continue;
+        b.batchNo.toLowerCase().includes(q)
+      );
+    });
 
-      const key = normalizeStockCode(b.productCode) || b.productCode;
-      const existing = groups.get(key);
-      if (existing) {
-        existing.totalRemaining += b.quantityRemaining;
-        existing.batches.push(b);
-      } else {
-        groups.set(key, {
-          productCode: b.productCode,
-          productName: productNameByCode.get(key) ?? b.productName,
-          totalRemaining: b.quantityRemaining,
-          batches: [b],
-        });
-      }
-    }
-
-    return Array.from(groups.values())
-      .map((g) => ({
-        ...g,
-        batches: sortBatchesFifoOldestFirst(g.batches),
-      }))
-      .sort((a, b) => a.productName.localeCompare(b.productName));
-  }, [batches, search, selectedTab, productNameByCode]);
+    return sortStockBatches(
+      filtered,
+      normalizedNameMap,
+      stockSortBy,
+      stockSortDir,
+      (b) => cartonsToPacks(b.quantityRemaining, normalizedPackMap.get(b.productCode))
+    ).map((batch) => ({
+      batch,
+      displayName:
+        normalizedNameMap.get(batch.productCode) ?? batch.productName,
+      displayQtyPacks: cartonsToPacks(
+        batch.quantityRemaining,
+        normalizedPackMap.get(batch.productCode)
+      ),
+    }));
+  }, [
+    batches,
+    search,
+    selectedTab,
+    productNameByCode,
+    packSizeByCode,
+    stockSortBy,
+    stockSortDir,
+  ]);
 
   const filteredAdjustments = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return adjustments.filter((adj) => {
+    const matching = adjustments.filter((adj) => {
       if (!q) return true;
       const pName = (
         productNameByCode.get(normalizeStockCode(adj.productCode)) ?? ""
@@ -124,7 +160,8 @@ export default function StockScreen() {
         adj.reason.toLowerCase().includes(q)
       );
     });
-  }, [adjustments, search, productNameByCode]);
+    return sortByDate(matching, (adj) => adj.date, auditSortOrder);
+  }, [adjustments, search, productNameByCode, auditSortOrder]);
 
   const handleOpenEditExpiry = (batch: StockBatch) => {
     Haptics.selectionAsync();
@@ -136,104 +173,175 @@ export default function StockScreen() {
 
   const handleSaveBatchEdits = () => {
     if (!editingBatch) return;
-    updateBatchDetails(editingBatch.id, editBatchNo, editExpiryDate);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setEditingBatch(null);
+    const targetBatch = editingBatch;
+    const nextBatchLabel = editBatchNo.trim() || targetBatch.batchNo;
+    const nextExpiryLabel =
+      editExpiryDate && editExpiryDate.trim() !== ""
+        ? formatStockDate(editExpiryDate.trim())
+        : "Not Entered";
+    const prevExpiryLabel = targetBatch.expiryDate
+      ? formatStockDate(targetBatch.expiryDate)
+      : "Not Entered";
+
+    confirmAction(
+      "Confirm Stock Update",
+      `Update batch/expiry for ${targetBatch.productName} (Qty ${targetBatch.quantityRemaining}, Batch ${nextBatchLabel})?`,
+      () => {
+        const revertPayload = buildScopedStockSnapshot(
+          [targetBatch.productCode],
+          batches,
+          adjustments,
+          nextBatchSequence
+        );
+        updateBatchDetails(targetBatch.id, editBatchNo, editExpiryDate);
+        recordActivity({
+          action: "Update Stock",
+          amountText: `${targetBatch.quantityRemaining} qty`,
+          targetLabel: targetBatch.productName,
+          previousValue: `${targetBatch.batchNo} · Exp: ${prevExpiryLabel}`,
+          newValue: `${nextBatchLabel} · Exp: ${nextExpiryLabel}`,
+          revertPayload,
+        });
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setEditingBatch(null);
+      },
+      "Confirm"
+    );
+  };
+
+  const handlePrintActiveStock = async () => {
+    if (printingStock) return;
+    const rowsForPrint = stockTableRows
+      .filter(({ batch }) => batch.quantityRemaining > 0)
+      .map(({ batch, displayName, displayQtyPacks }) => ({
+        productName: displayName,
+        qty: displayQtyPacks,
+        expiryLabel: batch.expiryDate ? formatStockDate(batch.expiryDate) : "Not Entered",
+        batchNo: batch.batchNo,
+      }));
+    if (rowsForPrint.length === 0) {
+      confirmAction(
+        "Active Stock Empty",
+        "There are no active stock items to print.",
+        () => {},
+        "OK"
+      );
+      return;
+    }
+    try {
+      setPrintingStock(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      await exportActiveStockA4Pdf(rowsForPrint, new Date());
+    } catch {
+      confirmAction(
+        "Print Failed",
+        "Could not generate the Active Stock A4 PDF. Please try again.",
+        () => {},
+        "OK"
+      );
+    } finally {
+      setPrintingStock(false);
+    }
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Purple Header */}
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <Text style={styles.headerTitle}>Stock Management</Text>
-        <Text style={[styles.headerSub, { color: "#FFFFFFCC" }]}>
-          {totalUnitsInStock} ctns in stock · {activeBatchCount} active{" "}
-          {activeBatchCount === 1 ? "batch" : "batches"}
-        </Text>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Stock Management"
+        subtitle={`${totalUnitsInStock} ctns in stock · ${activeBatchCount} active ${
+          activeBatchCount === 1 ? "batch" : "batches"
+        }`}
+      />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: tabBarHeight + 24 },
+          { paddingBottom: scrollBottomPad },
         ]}
         showsVerticalScrollIndicator={false}
       >
         {/* 3 Stock Out Actions */}
         <View style={styles.actionsRow}>
-          <TouchableOpacity
+          <Pressable
             onPress={() => {
-              Haptics.selectionAsync();
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               router.push("/stock-sales" as Href);
             }}
-            style={[
-              styles.actionBtn,
-              { backgroundColor: colors.primary, borderColor: colors.primary },
+            style={({ pressed }) => [
+              getPrimaryCtaStyle(pressed, 56),
+              {
+                flex: 1,
+                height: undefined,
+                minHeight: 56,
+                paddingHorizontal: 6,
+                paddingVertical: 8,
+                gap: 4,
+              },
             ]}
-            activeOpacity={0.85}
           >
             <Feather name="shopping-bag" size={14} color="#fff" />
             <Text
               style={[styles.actionBtnText, { color: "#fff" }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              adjustsFontSizeToFit={false}
+              numberOfLines={2}
             >
               Sales Entry
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             onPress={() => {
               Haptics.selectionAsync();
               router.push("/stock-manual" as Href);
             }}
-            style={[
+            style={({ pressed }) => [
               styles.actionBtn,
-              { backgroundColor: colors.success, borderColor: colors.success },
+              {
+                backgroundColor: colors.pillBg,
+                borderColor: colors.divider,
+                transform: [{ scale: pressed ? 0.96 : 1 }],
+              },
             ]}
-            activeOpacity={0.85}
           >
-            <Feather name="edit-3" size={14} color="#fff" />
+            <Feather name="edit-3" size={14} color={colors.pillText} />
             <Text
-              style={[styles.actionBtnText, { color: "#fff" }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              adjustsFontSizeToFit={false}
+              style={[styles.actionBtnText, { color: colors.pillText }]}
+              numberOfLines={2}
             >
               Manual Update
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             onPress={() => {
               Haptics.selectionAsync();
               router.push("/stock-photo" as Href);
             }}
-            style={[
+            style={({ pressed }) => [
               styles.actionBtn,
-              { backgroundColor: colors.accent, borderColor: "#d4bd00" },
+              {
+                backgroundColor: colors.accent,
+                borderColor: colors.accent,
+                transform: [{ scale: pressed ? 0.96 : 1 }],
+              },
             ]}
-            activeOpacity={0.85}
           >
-            <Feather name="camera" size={14} color="#222" />
+            <Feather name="camera" size={14} color={colors.accentForeground} />
             <Text
-              style={[styles.actionBtnText, { color: "#222" }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              adjustsFontSizeToFit={false}
+              style={[styles.actionBtnText, { color: colors.accentForeground }]}
+              numberOfLines={2}
             >
               Photo Sheet
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         {/* Search Input */}
         <View
           style={[
+            getCardStyle(isDark, 0),
             styles.searchBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            { backgroundColor: colors.inputBg, borderColor: colors.input },
           ]}
         >
           <Feather name="search" size={16} color={colors.mutedForeground} />
@@ -273,8 +381,8 @@ export default function StockScreen() {
                 style={[
                   styles.tabPill,
                   {
-                    backgroundColor: active ? colors.primary : colors.card,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.primary : colors.pillBg,
+                    borderColor: active ? colors.primary : colors.divider,
                   },
                 ]}
                 activeOpacity={0.8}
@@ -282,11 +390,9 @@ export default function StockScreen() {
                 <Text
                   style={[
                     styles.tabText,
-                    { color: active ? "#fff" : colors.foreground },
+                    { color: active ? "#fff" : colors.pillText },
                   ]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                  adjustsFontSizeToFit={false}
+                  numberOfLines={2}
                 >
                   {tab.label}
                 </Text>
@@ -295,213 +401,262 @@ export default function StockScreen() {
           })}
         </View>
 
-        {/* Batches List (Active or All History) */}
-        {selectedTab !== "audit" && (
-          <>
-            {groupedProducts.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-              >
-                <Feather name="box" size={34} color={colors.mutedForeground} />
-                <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-                  {batches.length === 0 ? "No Stock Batches Yet" : "No Matching Batches"}
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
-                  {batches.length === 0
-                    ? "Mark products received in Delivery Check to auto-create stock batches."
-                    : "Try clearing the search filter or switching to All Batches."}
-                </Text>
-              </View>
-            ) : (
-              groupedProducts.map((group) => (
-                <View
-                  key={group.productCode}
-                  style={[
-                    styles.productGroup,
-                    { backgroundColor: colors.card, borderColor: colors.border },
+        {/* Batches List (4-Column Report Table) */}
+        {selectedTab !== "audit" && (() => {
+          const sortFieldLabels: Record<StockSortBy, string> = {
+            expiry: "By: Expiry",
+            product: "By: Product",
+            quantity: "By: Qty",
+          };
+          const sortDirLabel =
+            stockSortBy === "expiry"
+              ? stockSortDir === "desc"
+                ? "Latest"
+                : "Oldest"
+              : stockSortBy === "product"
+                ? stockSortDir === "desc"
+                  ? "Z–A"
+                  : "A–Z"
+                : stockSortDir === "desc"
+                  ? "High–Low"
+                  : "Low–High";
+          const headerTint = isDark ? colors.surfaceInner : "#FFF1E5";
+          const headerTextColor = isDark ? colors.titleText : "#C2410C";
+          const pillBg = isDark ? "#2B384E" : "#FFF1E5";
+          const pillText = isDark ? "#FFB800" : "#C2410C";
+          const pillBorder = isDark
+            ? "rgba(255, 184, 0, 0.28)"
+            : "rgba(194, 65, 12, 0.18)";
+
+          return (
+            <View style={{ gap: 10 }}>
+              {selectedTab === "active" && (
+                <Pressable
+                  onPress={handlePrintActiveStock}
+                  disabled={printingStock}
+                  style={({ pressed }) => [
+                    getPrimaryCtaStyle(pressed, 50),
+                    { opacity: printingStock ? 0.7 : 1 },
                   ]}
                 >
-                  <View style={[styles.groupHeader, { borderBottomColor: colors.border }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.groupTitle, { color: colors.foreground }]}>
-                        {group.productName}
-                      </Text>
-                      <Text style={[styles.groupCode, { color: colors.mutedForeground }]}>
-                        #{group.productCode} · {group.batches.length}{" "}
-                        {group.batches.length === 1 ? "batch" : "batches"} (FIFO order)
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.totalBadge,
+                  {printingStock ? (
+                    <ActivityIndicator size="small" color="#141B2D" />
+                  ) : (
+                    <Feather name="printer" size={16} color="#141B2D" />
+                  )}
+                  <Text style={styles.printBtnText}>
+                    {printingStock ? "Preparing A4 PDF..." : "Print Active Stock"}
+                  </Text>
+                </Pressable>
+              )}
+
+              <View style={[getCardStyle(isDark, 0), styles.tableCard]}>
+                <View style={styles.tableTopToolbar}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.tableTitle, { color: colors.titleText }]}>
+                      {selectedTab === "active" ? "Active Stock" : "All Batches"} (
+                      {stockTableRows.length})
+                    </Text>
+                    <Text style={[styles.tableHint, { color: colors.mutedForeground }]}>
+                      Tap row to edit batch or expiry
+                    </Text>
+                  </View>
+
+                  <View style={styles.sortControlsWrap}>
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        cycleSortBy();
+                      }}
+                      style={({ pressed }) => [
+                        styles.sortFieldPill,
                         {
-                          backgroundColor:
-                            group.totalRemaining > 0
-                              ? `${colors.success}1C`
-                              : colors.secondary,
+                          backgroundColor: pillBg,
+                          borderColor: pillBorder,
+                          transform: [{ scale: pressed ? 0.98 : 1 }],
                         },
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.totalBadgeText,
-                          {
-                            color:
-                              group.totalRemaining > 0
-                                ? colors.success
-                                : colors.mutedForeground,
-                          },
-                        ]}
-                      >
-                        {group.totalRemaining} ctns
+                      <Text style={[styles.sortFieldPillText, { color: pillText }]}>
+                        {sortFieldLabels[stockSortBy]}
                       </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.batchList}>
-                    {group.batches.map((batch, idx) => {
-                      const isDepleted = batch.quantityRemaining <= 0;
-                      const expiryInfo = getExpiryStatusInfo(batch.expiryDate);
-                      return (
-                        <TouchableOpacity
-                          key={batch.id}
-                          onPress={() => handleOpenEditExpiry(batch)}
-                          style={[
-                            styles.batchCard,
-                            {
-                              backgroundColor: colors.background,
-                              borderColor: colors.border,
-                              opacity: isDepleted ? 0.65 : 1,
-                            },
-                          ]}
-                          activeOpacity={0.78}
-                        >
-                          <View style={styles.batchTopRow}>
-                            <View style={styles.batchIdWrap}>
-                              <View
-                                style={[
-                                  styles.batchNoPill,
-                                  { backgroundColor: `${colors.primary}18` },
-                                ]}
-                              >
-                                <Text
-                                  style={[styles.batchNoText, { color: colors.primary }]}
-                                >
-                                  {batch.batchNo}
-                                </Text>
-                              </View>
-                              {idx === 0 && !isDepleted && (
-                                <View
-                                  style={[
-                                    styles.fifoPill,
-                                    { backgroundColor: `${colors.success}20` },
-                                  ]}
-                                >
-                                  <Text
-                                    style={[styles.fifoPillText, { color: colors.success }]}
-                                  >
-                                    Next FIFO
-                                  </Text>
-                                </View>
-                              )}
-                            </View>
-
-                            {isDepleted ? (
-                              <View
-                                style={[
-                                  styles.statusBadge,
-                                  { backgroundColor: colors.secondary },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.statusBadgeText,
-                                    { color: colors.mutedForeground },
-                                  ]}
-                                >
-                                  Depleted (0)
-                                </Text>
-                              </View>
-                            ) : (
-                              <View
-                                style={[
-                                  styles.statusBadge,
-                                  { backgroundColor: expiryInfo.bgColor },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.statusBadgeText,
-                                    { color: expiryInfo.color },
-                                  ]}
-                                >
-                                  {expiryInfo.label}
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-
-                          <Text style={[styles.batchProductLine, { color: colors.foreground }]}>
-                            {batch.productName}
-                          </Text>
-
-                          <View style={styles.batchMetaRow}>
-                            <Text style={[styles.batchMeta, { color: colors.mutedForeground }]}>
-                              Received: {formatStockDate(batch.deliveryDate)}
-                            </Text>
-                            <Text style={[styles.batchQty, { color: colors.foreground }]}>
-                              {batch.quantityRemaining} / {batch.quantityReceived} ctns
-                            </Text>
-                          </View>
-
-                          <View style={styles.batchBottomRow}>
-                            <Text
-                              style={[
-                                styles.batchExpiry,
-                                {
-                                  color: batch.expiryDate
-                                    ? expiryInfo.color
-                                    : colors.mutedForeground,
-                                },
-                              ]}
-                            >
-                              Expiry:{" "}
-                              {batch.expiryDate
-                                ? formatStockDate(batch.expiryDate)
-                                : "Expiry Not Entered"}
-                            </Text>
-                            <View style={styles.editHint}>
-                              <Feather name="edit-2" size={11} color={colors.primary} />
-                              <Text style={[styles.editHintText, { color: colors.primary }]}>
-                                Edit Expiry
-                              </Text>
-                            </View>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
+                    </Pressable>
+                    <SortToggleButton
+                      sortOrder={stockSortDir}
+                      onToggle={toggleSortDir}
+                      labelOverride={sortDirLabel}
+                    />
                   </View>
                 </View>
-              ))
-            )}
-          </>
-        )}
+
+                {stockTableRows.length === 0 ? (
+                  <View style={styles.tableEmptyWrap}>
+                    <Feather name="box" size={34} color={colors.mutedForeground} />
+                    <Text style={[styles.emptyTitle, { color: colors.titleText }]}>
+                      {batches.length === 0 ? "No Stock Batches Yet" : "No Matching Batches"}
+                    </Text>
+                    <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
+                      {batches.length === 0
+                        ? "Mark products received in Delivery Check to auto-create stock batches."
+                        : "Try clearing the search filter or switching to All Batches."}
+                    </Text>
+                  </View>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={true}
+                    nestedScrollEnabled={true}
+                  >
+                    <View>
+                      <View
+                        style={[
+                          styles.tableHeaderRow,
+                          { backgroundColor: headerTint, borderBottomColor: colors.divider },
+                        ]}
+                      >
+                        <View style={styles.colProductName}>
+                          <Text style={[styles.thText, { color: headerTextColor }]}>
+                            Product Name
+                          </Text>
+                        </View>
+                        <View style={styles.colQty}>
+                          <Text
+                            style={[
+                              styles.thText,
+                              styles.centerAlign,
+                              { color: headerTextColor },
+                            ]}
+                          >
+                            Qty
+                          </Text>
+                        </View>
+                        <View style={styles.colExpiry}>
+                          <Text
+                            style={[
+                              styles.thText,
+                              styles.centerAlign,
+                              { color: headerTextColor },
+                            ]}
+                          >
+                            Expiry
+                          </Text>
+                        </View>
+                        <View style={styles.colBatch}>
+                          <Text
+                            style={[
+                              styles.thText,
+                              styles.centerAlign,
+                              { color: headerTextColor },
+                            ]}
+                          >
+                            Batch
+                          </Text>
+                        </View>
+                      </View>
+
+                      {stockTableRows.map(({ batch, displayName, displayQtyPacks }, idx) => {
+                        const isDepleted = batch.quantityRemaining <= 0;
+                        const expiryInfo = getExpiryStatusInfo(batch.expiryDate);
+                        const isLast = idx === stockTableRows.length - 1;
+                        return (
+                          <TouchableOpacity
+                            key={batch.id}
+                            onPress={() => handleOpenEditExpiry(batch)}
+                            style={[
+                              styles.tableDataRow,
+                              !isLast && {
+                                borderBottomWidth: 1,
+                                borderBottomColor: colors.divider,
+                              },
+                              idx % 2 === 1 && {
+                                backgroundColor: isDark
+                                  ? "rgba(255,255,255,0.02)"
+                                  : "rgba(255,241,229,0.35)",
+                              },
+                              isDepleted && { opacity: 0.6 },
+                            ]}
+                            activeOpacity={0.75}
+                          >
+                            <View style={styles.colProductName}>
+                              <Text
+                                style={[styles.tdProductText, { color: colors.foreground }]}
+                              >
+                                {displayName}
+                              </Text>
+                            </View>
+                            <View style={styles.colQty}>
+                              <Text
+                                style={[
+                                  styles.tdQtyText,
+                                  styles.centerAlign,
+                                  {
+                                    color: isDepleted
+                                      ? colors.mutedForeground
+                                      : colors.success,
+                                  },
+                                ]}
+                              >
+                                {displayQtyPacks}
+                              </Text>
+                            </View>
+                            <View style={styles.colExpiry}>
+                              <Text
+                                style={[
+                                  styles.tdCellText,
+                                  styles.centerAlign,
+                                  {
+                                    color: batch.expiryDate
+                                      ? expiryInfo.color
+                                      : colors.mutedForeground,
+                                  },
+                                ]}
+                              >
+                                {batch.expiryDate
+                                  ? formatStockDate(batch.expiryDate)
+                                  : "Not Entered"}
+                              </Text>
+                            </View>
+                            <View style={styles.colBatch}>
+                              <Text
+                                style={[
+                                  styles.tdBatchText,
+                                  styles.centerAlign,
+                                  { color: colors.primaryText },
+                                ]}
+                              >
+                                {batch.batchNo}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </ScrollView>
+                )}
+              </View>
+            </View>
+          );
+        })()}
 
         {/* Audit Log Tab */}
         {selectedTab === "audit" && (
           <>
+            {filteredAdjustments.length > 0 && (
+              <View style={styles.auditToolbarRow}>
+                <Text style={[styles.tableHint, { color: colors.mutedForeground }]}>
+                  {filteredAdjustments.length}{" "}
+                  {filteredAdjustments.length === 1 ? "entry" : "entries"}
+                </Text>
+                <SortToggleButton
+                  sortOrder={auditSortOrder}
+                  onToggle={toggleAuditSortOrder}
+                />
+              </View>
+            )}
             {filteredAdjustments.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-              >
+              <View style={[getCardStyle(isDark, 28), styles.emptyCard]}>
                 <Feather name="clipboard" size={34} color={colors.mutedForeground} />
-                <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+                <Text style={[styles.emptyTitle, { color: colors.titleText }]}>
                   No Stock Adjustments Yet
                 </Text>
                 <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
@@ -517,10 +672,7 @@ export default function StockScreen() {
                 return (
                   <View
                     key={adj.id}
-                    style={[
-                      styles.auditCard,
-                      { backgroundColor: colors.card, borderColor: colors.border },
-                    ]}
+                    style={[getCardStyle(isDark, 16), styles.auditCard]}
                   >
                     <View style={styles.auditTopRow}>
                       <View style={{ flex: 1 }}>
@@ -579,14 +731,11 @@ export default function StockScreen() {
           activeOpacity={1}
           onPress={() => setEditingBatch(null)}
         >
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={() => {}}
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => {}}
+              style={[getCardStyle(isDark, 18), styles.modalCard]}
+            >
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Edit Batch &amp; Expiry
             </Text>
@@ -610,8 +759,8 @@ export default function StockScreen() {
                   styles.modalInput,
                   {
                     color: colors.foreground,
-                    borderColor: colors.border,
-                    backgroundColor: colors.background,
+                    borderColor: colors.input,
+                    backgroundColor: colors.inputBg,
                   },
                 ]}
               />
@@ -630,8 +779,8 @@ export default function StockScreen() {
                   style={[
                     styles.modalExpiryBtn,
                     {
-                      borderColor: editExpiryDate ? colors.primary : colors.border,
-                      backgroundColor: colors.background,
+                      borderColor: editExpiryDate ? colors.primary : colors.input,
+                      backgroundColor: colors.inputBg,
                     },
                   ]}
                   activeOpacity={0.8}
@@ -661,10 +810,10 @@ export default function StockScreen() {
                     onPress={() => setEditExpiryDate(null)}
                     style={[
                       styles.modalClearBtn,
-                      { backgroundColor: colors.secondary, borderColor: colors.border },
+                      { backgroundColor: colors.pillBg, borderColor: colors.divider },
                     ]}
                   >
-                    <Feather name="x" size={15} color={colors.mutedForeground} />
+                    <Feather name="x" size={15} color={colors.pillText} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -675,18 +824,18 @@ export default function StockScreen() {
                 onPress={() => setEditingBatch(null)}
                 style={[
                   styles.modalCancelBtn,
-                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                  { backgroundColor: colors.pillBg, borderColor: colors.divider },
                 ]}
               >
-                <Text style={[styles.modalCancelText, { color: colors.foreground }]}>
+                <Text style={[styles.modalCancelText, { color: colors.pillText }]}>
                   Cancel
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleSaveBatchEdits}
-                style={[styles.modalSaveBtn, { backgroundColor: colors.accent }]}
+                style={[styles.modalSaveBtn, getPrimaryCtaStyle(false, 46)]}
               >
-                <Text style={styles.modalSaveText}>Save</Text>
+                <Text style={[styles.modalSaveText, { color: "#0B1120" }]}>Save</Text>
               </TouchableOpacity>
             </View>
           </TouchableOpacity>
@@ -705,7 +854,7 @@ export default function StockScreen() {
         }}
         onClose={() => setExpiryCalendarVisible(false)}
       />
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -715,7 +864,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
   scrollContent: { padding: 14, gap: 12 },
-  actionsRow: { flexDirection: "row", gap: 10 },
+  actionsRow: { flexDirection: "row", gap: 8 },
   actionBtn: {
     flex: 1,
     minHeight: 56,
@@ -723,20 +872,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingVertical: 10,
+    paddingVertical: 8,
     paddingHorizontal: 6,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
   },
-  actionBtnText: { fontSize: 11.5, fontFamily: "Inter_700Bold", flexShrink: 1 },
+  actionBtnText: {
+    fontSize: 11.5,
+    lineHeight: 14,
+    fontFamily: "Inter_700Bold",
+    flexShrink: 1,
+    textAlign: "center",
+  },
   searchBox: {
     width: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderRadius: 10,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     height: 48,
   },
   searchInput: {
@@ -749,14 +904,20 @@ const styles = StyleSheet.create({
   tabRow: { flexDirection: "row", gap: 8 },
   tabPill: {
     flex: 1,
-    height: 48,
+    minHeight: 46,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 4,
-    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 16,
     borderWidth: 1,
   },
-  tabText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  tabText: {
+    fontSize: 12,
+    lineHeight: 15,
+    fontFamily: "Inter_600SemiBold",
+    textAlign: "center",
+  },
   emptyCard: {
     borderRadius: 14,
     borderWidth: 1,
@@ -771,49 +932,76 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 19,
   },
-  productGroup: { borderRadius: 12, borderWidth: 1, overflow: "hidden" },
-  groupHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    padding: 12,
-    borderBottomWidth: 1,
+  tableCard: {
+    borderRadius: 18,
+    overflow: "hidden",
   },
-  groupTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  groupCode: { fontSize: 11, fontFamily: "Inter_500Medium", marginTop: 2 },
-  totalBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100 },
-  totalBadgeText: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  batchList: { padding: 10, gap: 8 },
-  batchCard: { borderRadius: 10, borderWidth: 1, padding: 10, gap: 6 },
-  batchTopRow: {
+  tableTopToolbar: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  batchIdWrap: { flexDirection: "row", alignItems: "center", gap: 6 },
-  batchNoPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  batchNoText: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  fifoPill: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 },
-  fifoPillText: { fontSize: 10, fontFamily: "Inter_700Bold" },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100 },
-  statusBadgeText: { fontSize: 11, fontFamily: "Inter_700Bold" },
-  batchProductLine: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  batchMetaRow: {
+  tableTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
+  tableHint: { fontSize: 11, fontFamily: "Inter_500Medium", marginTop: 2 },
+  sortControlsWrap: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
+    flexShrink: 0,
+    gap: 6,
   },
-  batchMeta: { fontSize: 11, fontFamily: "Inter_500Medium" },
-  batchQty: { fontSize: 13, fontFamily: "Inter_700Bold" },
-  batchBottomRow: {
+  sortFieldPill: {
+    height: 32,
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 16,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    paddingHorizontal: 10,
+  },
+  sortFieldPillText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  printBtnText: {
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+    color: "#141B2D",
+  },
+  tableEmptyWrap: {
+    padding: 28,
+    alignItems: "center",
+    gap: 8,
+  },
+  tableHeaderRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
-  batchExpiry: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  editHint: { flexDirection: "row", alignItems: "center", gap: 4 },
-  editHintText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  tableDataRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  thText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  colProductName: { width: 190, minWidth: 180, paddingHorizontal: 16 },
+  colQty: { width: 90, minWidth: 70, paddingHorizontal: 16 },
+  colExpiry: { width: 145, minWidth: 130, paddingHorizontal: 16 },
+  colBatch: { width: 120, minWidth: 110, paddingHorizontal: 16 },
+  centerAlign: { textAlign: "center" },
+  tdProductText: { fontSize: 13, lineHeight: 18, fontFamily: "Inter_600SemiBold" },
+  tdQtyText: { fontSize: 12.5, lineHeight: 17, fontFamily: "Inter_700Bold" },
+  tdCellText: { fontSize: 12, lineHeight: 17, fontFamily: "Inter_600SemiBold" },
+  tdBatchText: { fontSize: 12, lineHeight: 17, fontFamily: "Inter_700Bold" },
+  auditToolbarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 2,
+  },
   auditCard: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 6 },
   auditTopRow: {
     flexDirection: "row",

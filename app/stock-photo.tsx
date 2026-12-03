@@ -1,7 +1,10 @@
-import {
- useAppData } from "@/context/AppDataContext";
+import { PrimaryCtaButton, ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { useActivityLog } from "@/context/ActivityLogContext";
+import { useAppData } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
+import { buildScopedStockSnapshot } from "@/utils/activityLog";
 import { confirmAction } from "@/utils/confirm";
 import {
   codesMatch,
@@ -53,11 +56,11 @@ interface ReviewRow {
 type ReviewFilter = "all" | "changed" | "needs_check";
 
 export default function PhotoStockSheetScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data } = useAppData();
-  const { batches, nextBatchSequence, applyPhotoSheetUpdates } = useStock();
+  const { batches, adjustments, nextBatchSequence, applyPhotoSheetUpdates } = useStock();
+  const { recordActivity } = useActivityLog();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [step, setStep] = useState<"capture" | "review">("capture");
   const [includeZeroStock, setIncludeZeroStock] = useState(false);
@@ -338,51 +341,76 @@ export default function PhotoStockSheetScreen() {
       return;
     }
 
-    applyPhotoSheetUpdates(
-      getTodayYMDLocal(),
-      changedRows.map((c) => ({
-        productCode: c.row.productCode,
-        productName: c.row.productName,
-        newQty: c.sheetQty,
-        reason: "Photo Stock Sheet",
-      }))
-    );
+    const first = changedRows[0];
+    const targetSummary =
+      changedRows.length === 1
+        ? first.row.productName
+        : `${first.row.productName} (+${changedRows.length - 1} more)`;
+    const totalNewQty = changedRows.reduce((s, c) => s + c.sheetQty, 0);
 
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setSavedVisible(true);
-    navTimerRef.current = setTimeout(() => {
-      router.back();
-    }, 650);
+    confirmAction(
+      "Confirm Photo Stock Update",
+      `Update stock from Photo Sheet for ${targetSummary} (${totalNewQty} total)?`,
+      () => {
+        const codes = changedRows.map((c) => c.row.productCode);
+        const totalOldQty = changedRows.reduce(
+          (s, c) => s + getProductAppStock(batches, c.row.productCode),
+          0
+        );
+        const revertPayload = buildScopedStockSnapshot(
+          codes,
+          batches,
+          adjustments,
+          nextBatchSequence
+        );
+
+        applyPhotoSheetUpdates(
+          getTodayYMDLocal(),
+          changedRows.map((c) => ({
+            productCode: c.row.productCode,
+            productName: c.row.productName,
+            newQty: c.sheetQty,
+            reason: "Photo Stock Sheet",
+          }))
+        );
+
+        recordActivity({
+          action: "Update Stock",
+          amountText: `${totalNewQty} qty`,
+          targetLabel: targetSummary,
+          previousValue: `${totalOldQty} in stock`,
+          newValue: `${totalNewQty} in stock`,
+          revertPayload,
+        });
+
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setSavedVisible(true);
+        navTimerRef.current = setTimeout(() => {
+          router.back();
+        }, 650);
+      },
+      "Confirm"
+    );
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            onPress={() => {
-              if (step === "review") {
-                setStep("capture");
-              } else {
-                router.back();
-              }
-            }}
-            style={styles.backBtn}
-          >
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>
-              {step === "capture" ? "Photo Stock Sheet" : "Review Stock Sheet"}
-            </Text>
-            <Text style={[styles.headerSub, { color: "#FFFFFFCC" }]}>
-              {step === "capture"
-                ? "B&W Format: PRODUCT NAME | QTY IN HAND (4 boxes)"
-                : `${changedRows.length} changes · ${needsCheckCount} needs check`}
-            </Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title={step === "capture" ? "Photo Stock Sheet" : "Review Stock Sheet"}
+        subtitle={
+          step === "capture"
+            ? "B&W Format: PRODUCT NAME | QTY IN HAND (4 boxes)"
+            : `${changedRows.length} changes · ${needsCheckCount} needs check`
+        }
+        showBack
+        onBack={() => {
+          if (step === "review") {
+            setStep("capture");
+          } else {
+            router.back();
+          }
+        }}
+      />
 
       {step === "capture" ? (
         <ScrollView
@@ -394,12 +422,7 @@ export default function PhotoStockSheetScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Step 1: Download Set-Format Sheet */}
-          <View
-            style={[
-              styles.stepCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
+          <View style={[getCardStyle(isDark, 18), styles.stepCard]}>
             <Text style={[styles.stepBadge, { color: colors.primary }]}>
               STEP 1 · PRINTABLE B&amp;W SHEET
             </Text>
@@ -536,13 +559,10 @@ export default function PhotoStockSheetScreen() {
             />
           </View>
 
-          <TouchableOpacity
+          <PrimaryCtaButton
+            label="Review Stock Sheet →"
             onPress={handleOpenReview}
-            style={[styles.confirmBtn, { backgroundColor: colors.accent }]}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.confirmBtnText}>Review Stock Sheet →</Text>
-          </TouchableOpacity>
+          />
         </ScrollView>
       ) : (
         <ScrollView
@@ -858,18 +878,17 @@ export default function PhotoStockSheetScreen() {
             disabled={savedVisible}
             style={[
               styles.confirmBtn,
-              {
-                backgroundColor:
-                  needsCheckCount > 0 ? colors.destructive : colors.accent,
-                opacity: savedVisible ? 0.65 : 1,
-              },
+              needsCheckCount > 0
+                ? { backgroundColor: colors.destructive }
+                : getPrimaryCtaStyle(false, 52),
+              { opacity: savedVisible ? 0.65 : 1 },
             ]}
             activeOpacity={0.85}
           >
             <Text
               style={[
                 styles.confirmBtnText,
-                { color: needsCheckCount > 0 ? "#fff" : "#222222" },
+                { color: needsCheckCount > 0 ? "#fff" : "#0B1120" },
               ]}
             >
               {needsCheckCount > 0
@@ -905,7 +924,7 @@ export default function PhotoStockSheetScreen() {
           )}
         </View>
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 

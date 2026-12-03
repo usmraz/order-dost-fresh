@@ -1,9 +1,8 @@
-import {
- CategoryBadge } from "@/components/CategoryBadge";
+import { CategoryBadge } from "@/components/CategoryBadge";
+import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
 import { PriceListUpdateModal } from "@/components/PriceListUpdateModal";
-import { CATEGORIES,
- Category,
- Product } from "@/constants/defaultData";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { CATEGORIES, Category, Product } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
@@ -18,10 +17,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
-import React,
- { useMemo,
- useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -216,10 +212,9 @@ const BLANK_PRODUCT: Omit<Product, "code"> & { code: string } = {
 const ALL_CATEGORIES = [null, ...CATEGORIES] as (Category | null)[];
 
 export default function ProductManagerScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, setProducts, updateProduct, addProduct, deleteProduct } = useAppData();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 8;
 
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState<Category | null>(null);
@@ -458,27 +453,26 @@ export default function ProductManagerScreen() {
     : data.products.length;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View style={styles.headerTitle}>
-          <Text style={styles.headerTitleText}>Product Manager</Text>
-          <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-            {data.products.length} products
-          </Text>
-        </View>
-        <TouchableOpacity onPress={openNew} style={[styles.addBtn, { backgroundColor: "#FFFFFF22" }]}>
-          <Feather name="plus" size={20} color="#fff" />
-        </TouchableOpacity>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Product Manager"
+        subtitle={`${data.products.length} products`}
+        showBack
+        rightSlot={
+          <TouchableOpacity
+            onPress={openNew}
+            style={[styles.addBtn, { backgroundColor: colors.primary }]}
+          >
+            <Feather name="plus" size={20} color="#fff" />
+          </TouchableOpacity>
+        }
+      />
 
       {/* Upload Price List PDF action bar */}
       <View
         style={[
           styles.pdfActionBar,
-          { backgroundColor: colors.card, borderBottomColor: colors.border },
+          { backgroundColor: "transparent", borderBottomColor: colors.divider },
         ]}
       >
         <TouchableOpacity
@@ -487,19 +481,19 @@ export default function ProductManagerScreen() {
           style={[
             styles.uploadPdfBtn,
             {
-              backgroundColor: colors.secondary,
-              borderColor: colors.primary,
+              backgroundColor: colors.pillBg,
+              borderColor: colors.divider,
               opacity: parsingPdf ? 0.7 : 1,
             },
           ]}
           activeOpacity={0.8}
         >
           {parsingPdf ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+            <ActivityIndicator size="small" color={colors.pillText} />
           ) : (
-            <Feather name="upload" size={16} color={colors.primary} />
+            <Feather name="upload" size={16} color={colors.pillText} />
           )}
-          <Text style={[styles.uploadPdfBtnText, { color: colors.primary }]}>
+          <Text style={[styles.uploadPdfBtnText, { color: colors.pillText }]}>
             {parsingPdf ? "Parsing Price List PDF..." : "Upload Price List PDF"}
           </Text>
         </TouchableOpacity>
@@ -509,13 +503,13 @@ export default function ProductManagerScreen() {
       <View
         style={[
           styles.filterBar,
-          { backgroundColor: colors.card, borderBottomColor: colors.border },
+          { backgroundColor: "transparent", borderBottomColor: colors.divider },
         ]}
       >
         <View
           style={[
             styles.searchBox,
-            { backgroundColor: colors.background, borderColor: colors.border, flex: 1 },
+            { backgroundColor: colors.inputBg, borderColor: colors.input, flex: 1 },
           ]}
         >
           <Feather name="search" size={15} color={colors.mutedForeground} />
@@ -543,8 +537,8 @@ export default function ProductManagerScreen() {
           style={[
             styles.dropdownTrigger,
             {
-              backgroundColor: catFilter ? colors.primary : colors.background,
-              borderColor: catFilter ? colors.primary : colors.border,
+              backgroundColor: catFilter ? colors.primary : colors.pillBg,
+              borderColor: catFilter ? colors.primary : colors.divider,
             },
           ]}
           activeOpacity={0.8}
@@ -552,12 +546,12 @@ export default function ProductManagerScreen() {
           <Feather
             name="filter"
             size={14}
-            color={catFilter ? "#fff" : colors.mutedForeground}
+            color={catFilter ? "#fff" : colors.pillText}
           />
           <Text
             style={[
               styles.dropdownTriggerText,
-              { color: catFilter ? "#fff" : colors.foreground },
+              { color: catFilter ? "#fff" : colors.pillText },
             ]}
             numberOfLines={1}
           >
@@ -566,7 +560,7 @@ export default function ProductManagerScreen() {
           <Feather
             name={dropdownOpen ? "chevron-up" : "chevron-down"}
             size={14}
-            color={catFilter ? "#fff" : colors.mutedForeground}
+            color={catFilter ? "#fff" : colors.pillText}
           />
         </TouchableOpacity>
       </View>
@@ -575,7 +569,7 @@ export default function ProductManagerScreen() {
       <View
         style={[
           styles.statusFilterBar,
-          { backgroundColor: colors.card, borderBottomColor: colors.border },
+          { backgroundColor: "transparent", borderBottomColor: colors.divider },
         ]}
       >
         {(
@@ -596,8 +590,8 @@ export default function ProductManagerScreen() {
               style={[
                 styles.statusPill,
                 {
-                  backgroundColor: selected ? colors.primary : colors.background,
-                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.primary : colors.pillBg,
+                  borderColor: selected ? colors.primary : colors.divider,
                 },
               ]}
               activeOpacity={0.8}
@@ -605,7 +599,7 @@ export default function ProductManagerScreen() {
               <Text
                 style={[
                   styles.statusPillText,
-                  { color: selected ? "#fff" : colors.foreground },
+                  { color: selected ? "#fff" : colors.pillText },
                 ]}
               >
                 {tab.label}
@@ -692,12 +686,9 @@ export default function ProductManagerScreen() {
           return (
             <View
               style={[
+                getCardStyle(isDark, 16),
                 styles.productRow,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  opacity: isArchived ? 0.85 : 1,
-                },
+                isArchived && { opacity: 0.85 },
               ]}
             >
               <View style={styles.productTop}>
@@ -960,16 +951,20 @@ export default function ProductManagerScreen() {
                   disabled={backingUp}
                   style={[
                     styles.popupBtn,
-                    {
-                      backgroundColor:
-                        pendingAction.action === "Delete"
-                          ? colors.destructive
-                          : colors.primary,
-                    },
+                    pendingAction.action === "Delete"
+                      ? { backgroundColor: colors.destructive }
+                      : getPrimaryCtaStyle(false, 44),
                   ]}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.popupBtnText, { color: "#fff" }]}>Confirm</Text>
+                  <Text
+                    style={[
+                      styles.popupBtnText,
+                      { color: pendingAction.action === "Delete" ? "#fff" : "#0B1120" },
+                    ]}
+                  >
+                    Confirm
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1196,7 +1191,7 @@ export default function ProductManagerScreen() {
           setPdfComparison(null);
         }}
       />
-    </View>
+    </ScreenBackground>
   );
 }
 

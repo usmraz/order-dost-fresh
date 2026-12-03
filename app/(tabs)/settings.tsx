@@ -1,15 +1,20 @@
 import {
- Feather } from "@expo/vector-icons";
+  ScreenBackground,
+  ScreenHeader,
+  SectionHeader,
+} from "@/components/DesignSystem";
+import { getCardStyle, getTileStyle } from "@/constants/colors";
+import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
-import { Href,
- router } from "expo-router";
+import { Href, router } from "expo-router";
 import React from "react";
-import { Platform,
- ScrollView,
- StyleSheet,
- TouchableOpacity,
- View ,
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Text } from "@/components/ScaledText";
 import { useAppData } from "@/context/AppDataContext";
@@ -34,27 +39,34 @@ interface MenuItemProps {
 }
 
 function MenuItem({ icon, label, subtitle, onPress, badge, badgeColor }: MenuItemProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   return (
-    <TouchableOpacity
+    <Pressable
       onPress={() => { Haptics.selectionAsync(); onPress(); }}
-      style={[styles.menuItem, { borderBottomColor: colors.border }]}
-      activeOpacity={0.7}
+      style={({ pressed }) => [
+        styles.menuItem,
+        { borderBottomColor: colors.divider, transform: [{ scale: pressed ? 0.985 : 1 }] },
+      ]}
     >
-      <View style={[styles.menuIcon, { backgroundColor: `${colors.primaryText}20` }]}>
-        <Feather name={icon as any} size={18} color={colors.primaryText} />
+      <View
+        style={[
+          getTileStyle(isDark, 38),
+          { borderRadius: 12, alignItems: "center", justifyContent: "center" },
+        ]}
+      >
+        <Feather name={icon as any} size={18} color={colors.tileIcon} />
       </View>
       <View style={styles.menuText}>
         <Text style={[styles.menuLabel, { color: colors.foreground }]}>{label}</Text>
         {subtitle && <Text style={[styles.menuSub, { color: colors.mutedForeground }]}>{subtitle}</Text>}
       </View>
       {badge && (
-        <View style={[styles.badge, { backgroundColor: badgeColor ?? colors.primary }]}>
+        <View style={[styles.badge, { backgroundColor: badgeColor ?? colors.info }]}>
           <Text style={styles.badgeText}>{badge}</Text>
         </View>
       )}
       <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -64,22 +76,19 @@ export default function SettingsScreen() {
   const { batches } = useStock();
   const activeStockBatches = batches.filter((b) => b.quantityRemaining > 0).length;
   const tabBarHeight = useBottomTabBarHeight();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
   const activePolicies = getActivePolicies();
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <Text style={styles.headerTitle}>Settings</Text>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader title="Settings" />
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: tabBarHeight + 20 }]}
+        contentContainerStyle={[styles.scroll, { paddingBottom: tabBarHeight + 24 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Theme */}
-        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>APPEARANCE</Text>
+        <View style={[getCardStyle(isDark, 18), styles.section]}>
+          <SectionHeader>APPEARANCE</SectionHeader>
           <View style={styles.themeRow}>
             {THEME_OPTIONS.map((t) => {
               const isActive = mode === t.value;
@@ -88,13 +97,13 @@ export default function SettingsScreen() {
                   key={t.value}
                   onPress={() => { Haptics.selectionAsync(); setMode(t.value); }}
                   style={[styles.themePill, {
-                    backgroundColor: isActive ? colors.primary : colors.secondary,
-                    borderColor: isActive ? colors.primary : colors.border,
+                    backgroundColor: isActive ? colors.primary : colors.pillBg,
+                    borderColor: isActive ? colors.primary : colors.divider,
                   }]}
                   activeOpacity={0.8}
                 >
-                  <Feather name={t.icon} size={15} color={isActive ? "#fff" : colors.foreground} />
-                  <Text style={[styles.themePillText, { color: isActive ? "#fff" : colors.foreground }]}>{t.label}</Text>
+                  <Feather name={t.icon} size={15} color={isActive ? "#fff" : colors.pillText} />
+                  <Text style={[styles.themePillText, { color: isActive ? "#fff" : colors.pillText }]}>{t.label}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -111,8 +120,8 @@ export default function SettingsScreen() {
         </View>
 
         {/* Reports */}
-        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>REPORTS</Text>
+        <View style={[getCardStyle(isDark, 18), styles.section]}>
+          <SectionHeader>REPORTS</SectionHeader>
           <MenuItem
             icon="file-text"
             label="Order Report"
@@ -120,10 +129,16 @@ export default function SettingsScreen() {
             onPress={() => router.push("/order-report")}
           />
           <MenuItem
-            icon="bar-chart-2"
-            label="Order Outcome Report"
-            subtitle="Revised orders, delivery checks & shortages"
-            onPress={() => router.push("/order-outcome-report")}
+            icon="trending-up"
+            label="Total Purchases Report"
+            subtitle="Date, mode, ABS & credit due status"
+            onPress={() => router.push("/total-purchases-report")}
+          />
+          <MenuItem
+            icon="award"
+            label="Target vs Achievement Report"
+            subtitle="Month-wise target vs actual purchases"
+            onPress={() => router.push("/target-achievement-report")}
           />
           <MenuItem
             icon="credit-card"
@@ -152,15 +167,15 @@ export default function SettingsScreen() {
         </View>
 
         {/* Data managers */}
-        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>DATA MANAGEMENT</Text>
+        <View style={[getCardStyle(isDark, 18), styles.section]}>
+          <SectionHeader>DATA MANAGEMENT</SectionHeader>
           <MenuItem
             icon="box"
             label="Stock Management"
             subtitle="Batches, FIFO sales entry, manual & photo sheet"
             onPress={() => router.push("/stock" as Href)}
             badge={activeStockBatches > 0 ? `${activeStockBatches}` : undefined}
-            badgeColor="#4f7942"
+            badgeColor={colors.info}
           />
           <MenuItem
             icon="archive"
@@ -186,7 +201,7 @@ export default function SettingsScreen() {
             subtitle="Advance Booking Scheme policies"
             onPress={() => router.push("/settings/abs")}
             badge={activePolicies.length > 0 ? `${activePolicies.length} active` : undefined}
-            badgeColor="#b8860b"
+            badgeColor={colors.info}
           />
           <MenuItem
             icon="hard-drive"
@@ -194,17 +209,29 @@ export default function SettingsScreen() {
             subtitle="Export / Import all data"
             onPress={() => router.push("/settings/backup")}
           />
+          <MenuItem
+            icon="target"
+            label="Sales Target"
+            subtitle="Set month-wise, annual & product targets"
+            onPress={() => router.push("/sales-target")}
+          />
+          <MenuItem
+            icon="activity"
+            label="Activity Log"
+            subtitle="History & 1-tap revert for orders, stock & payments"
+            onPress={() => router.push("/activity-log")}
+          />
         </View>
 
         {/* About */}
-        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>ABOUT</Text>
+        <View style={[getCardStyle(isDark, 18), styles.section]}>
+          <SectionHeader>ABOUT</SectionHeader>
           <View style={styles.aboutRow}>
             <View style={[styles.logo, { backgroundColor: colors.primary }]}>
               <Text style={styles.logoText}>OD</Text>
             </View>
             <View>
-              <Text style={[styles.aboutTitle, { color: colors.foreground }]}>Order Dost</Text>
+              <Text style={[styles.aboutTitle, { color: colors.titleText }]}>Order Dost</Text>
               <Text style={[styles.aboutSub, { color: colors.mutedForeground }]}>Naya Sawera Pesticides</Text>
               <Text style={[styles.aboutVersion, { color: colors.mutedForeground }]}>v2.0.0</Text>
             </View>
@@ -214,7 +241,7 @@ export default function SettingsScreen() {
           </Text>
         </View>
       </ScrollView>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -226,7 +253,7 @@ const styles = StyleSheet.create({
   section: { borderRadius: 12, borderWidth: 1, padding: 16, gap: 12 },
   sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 1.2 },
   themeRow: { flexDirection: "row", gap: 8 },
-  themePill: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 9, borderRadius: 10, borderWidth: 1.5 },
+  themePill: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 16, borderWidth: 1 },
   themePillText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   themeNote: { fontSize: 12, fontFamily: "Inter_400Regular" },
   menuItem: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, gap: 12 },
@@ -237,8 +264,8 @@ const styles = StyleSheet.create({
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100 },
   badgeText: { color: "#fff", fontSize: 11, fontFamily: "Inter_700Bold" },
   aboutRow: { flexDirection: "row", alignItems: "center", gap: 14 },
-  logo: { width: 50, height: 50, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  logoText: { color: "#F9E219", fontSize: 18, fontFamily: "Inter_700Bold" },
+  logo: { width: 50, height: 50, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  logoText: { color: "#FFFFFF", fontSize: 18, fontFamily: "Inter_700Bold" },
   aboutTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
   aboutSub: { fontSize: 13, fontFamily: "Inter_500Medium" },
   aboutVersion: { fontSize: 11, fontFamily: "Inter_400Regular" },

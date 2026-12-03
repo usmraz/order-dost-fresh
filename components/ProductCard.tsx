@@ -1,17 +1,13 @@
-import {
- CategoryBadge } from "@/components/CategoryBadge";
+import { CategoryBadge } from "@/components/CategoryBadge";
+import { getCardStyle, getTileStyle } from "@/constants/colors";
 import { Product } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
-import { CashType,
- PaymentMode } from "@/context/OrderContext";
+import { CashType, PaymentMode } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
-import { StyleSheet,
- TouchableOpacity,
- View ,
-} from "react-native";
+import { Pressable, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Text } from "@/components/ScaledText";
 
 interface Props {
@@ -31,7 +27,7 @@ function fmt(n: number) {
 }
 
 export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInOrder, quantity, onAdd, onRemove, onQuantityChange }: Props) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, getEffectiveABSDiscount } = useAppData();
   const baseRates = data.categoryDiscounts[product.category] ?? { Cash: 0, BG: 0, Credit: 0 };
   let discountRate = baseRates[paymentMode === "Cash" ? "Cash" : paymentMode];
@@ -65,11 +61,14 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
   };
 
   return (
-    <View style={[styles.card, {
-      backgroundColor: colors.card,
-      borderColor: isInOrder ? colors.primaryText : colors.border,
-      borderWidth: isInOrder ? 2 : 1,
-    }]}>
+    <View style={[
+      getCardStyle(isDark, 16),
+      styles.card,
+      {
+        borderColor: isInOrder ? colors.primaryGlow : colors.cardBorder,
+        borderWidth: isInOrder ? 2 : colors.cardBorderWidth,
+      },
+    ]}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={[styles.code, { color: colors.mutedForeground }]}>#{product.code}</Text>
@@ -83,37 +82,50 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
             )}
           </View>
         </View>
-        <TouchableOpacity
+        <Pressable
           onPress={handlePress}
-          style={[styles.addBtn, {
-            backgroundColor: isInOrder ? colors.primary : colors.secondary,
-            borderColor: isInOrder ? colors.primary : colors.border,
-          }]}
-          activeOpacity={0.8}
+          style={({ pressed }) => [
+            isInOrder
+              ? {
+                  width: 40,
+                  height: 40,
+                  borderRadius: 14,
+                  backgroundColor: colors.primary,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  shadowColor: colors.primaryGlow,
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.28,
+                  shadowRadius: 8,
+                  elevation: 4,
+                }
+              : [getTileStyle(isDark, 40), { borderRadius: 14, alignItems: "center", justifyContent: "center" }],
+            { marginTop: 2, transform: [{ scale: pressed ? 0.94 : 1 }] },
+          ]}
         >
-          <Feather name={isInOrder ? "check" : "plus"} size={20} color={isInOrder ? colors.primaryForeground : colors.foreground} />
-        </TouchableOpacity>
+          <Feather name={isInOrder ? "check" : "plus"} size={20} color={isInOrder ? "#FFFFFF" : colors.tileIcon} />
+        </Pressable>
       </View>
 
       {isInOrder && (
-        <View style={[styles.qtyRow, { borderTopColor: colors.border }]}>
-          <TouchableOpacity onPress={() => changeQty(-1)} style={[styles.qtyBtn, { backgroundColor: colors.secondary }]} activeOpacity={0.7}>
-            <Feather name="minus" size={15} color={colors.foreground} />
+        <View style={[styles.qtyRow, { borderTopColor: colors.divider }]}>
+          <TouchableOpacity onPress={() => changeQty(-1)} style={[styles.qtyBtn, { backgroundColor: colors.pillBg }]} activeOpacity={0.7}>
+            <Feather name="minus" size={15} color={colors.pillText} />
           </TouchableOpacity>
           <Text style={[styles.qtyText, { color: colors.foreground }]}>{quantity} ctns</Text>
-          <TouchableOpacity onPress={() => changeQty(1)} style={[styles.qtyBtn, { backgroundColor: colors.secondary }]} activeOpacity={0.7}>
-            <Feather name="plus" size={15} color={colors.foreground} />
+          <TouchableOpacity onPress={() => changeQty(1)} style={[styles.qtyBtn, { backgroundColor: colors.pillBg }]} activeOpacity={0.7}>
+            <Feather name="plus" size={15} color={colors.pillText} />
           </TouchableOpacity>
         </View>
       )}
 
-      <View style={[styles.footer, { borderTopColor: colors.border }]}>
+      <View style={[styles.footer, { borderTopColor: colors.divider }]}>
         <View style={styles.priceBlock}>
           <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>Price / Pack</Text>
           <Text style={[styles.strikePrice, { color: colors.mutedForeground }]}>{fmt(product.pricePerPack)}</Text>
         </View>
-        <View style={[styles.discountBubble, { backgroundColor: `${colors.primaryText}20` }]}>
-          <Text style={[styles.discountText, { color: colors.primaryText }]}>{discountRate}% OFF</Text>
+        <View style={[styles.discountBubble, { backgroundColor: colors.pillBg }]}>
+          <Text style={[styles.discountText, { color: colors.pillText }]}>{discountRate}% OFF</Text>
         </View>
         <View style={styles.priceBlock}>
           <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>Net / Pack</Text>

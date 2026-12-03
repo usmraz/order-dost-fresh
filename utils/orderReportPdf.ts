@@ -14,6 +14,7 @@ import {
   getOrderRevisionSummary,
   getOrderTypeBadge,
 } from "./orderReport";
+import { cartonsToPacks } from "./packQuantity";
 
 function escapeHtml(text: string): string {
   return text
@@ -133,7 +134,7 @@ function buildOrderBlockHtml(
         <td>#${escapeHtml(r.productCode)}</td>
         <td>${escapeHtml(r.productName)}</td>
         <td class="num">${escapeHtml(r.packSize)}</td>
-        <td class="num">${r.quantity}</td>
+        <td class="num">${cartonsToPacks(r.quantity, r.packSize)}</td>
         <td class="num">${r.pricePerPack !== null ? escapeHtml(fmtRs(r.pricePerPack)) : "-"}</td>
         <td class="num">${escapeHtml(r.discountLabel)}</td>
         <td class="num"><strong>${escapeHtml(fmtRs(r.netValue))}</strong></td>
@@ -175,7 +176,7 @@ function buildOrderBlockHtml(
           <th>Code</th>
           <th>Product</th>
           <th class="num">Pack</th>
-          <th class="num">Ctns</th>
+          <th class="num">Qty (Packs)</th>
           <th class="num">Price</th>
           <th class="num">Discount</th>
           <th class="num">Net</th>
@@ -244,7 +245,7 @@ export function buildOrderReportPdfHtml(params: BuildReportPdfHtmlParams): strin
             <thead>
               <tr>
                 <th>Product &amp; Packsize</th>
-                <th class="num">Total Ctns</th>
+                <th class="num">Qty (Packs)</th>
                 <th class="num">Total Net</th>
               </tr>
             </thead>
@@ -255,15 +256,13 @@ export function buildOrderReportPdfHtml(params: BuildReportPdfHtmlParams): strin
                     .map(
                       (c) =>
                         `#${escapeHtml(c.productCode)} (${c.isInactive ? "Inactive" : "Active"}): ${
-                          c.totalCtns
-                        } ctn${c.totalCtns === 1 ? "" : "s"} &middot; ${escapeHtml(
-                          fmtRs(c.totalNetValue)
-                        )}`
+                          c.totalPacks
+                        } &middot; ${escapeHtml(fmtRs(c.totalNetValue))}`
                     )
                     .join("<br/>");
                   return `<tr>
                     <td><strong>${escapeHtml(g.displayTitle)}</strong><div class="muted" style="font-size:8px;margin-top:2px;">${breakdown}</div></td>
-                    <td class="num"><strong>${g.totalCtns}</strong></td>
+                    <td class="num"><strong>${g.totalPacks}</strong></td>
                     <td class="num"><strong>${escapeHtml(fmtRs(g.totalNetValue))}</strong></td>
                   </tr>`;
                 })

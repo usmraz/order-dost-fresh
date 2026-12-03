@@ -1,15 +1,20 @@
 import type { ArchivedOrder } from "@/context/AppDataContext";
 import { isOrderSuperseded } from "@/context/AppDataContext";
+import { sortByDate, SortDirection } from "@/utils/sortPreferences";
 
 export type DeliveryQueueRowStatus = "Checked" | "Partial" | "Not Checked";
 
 /**
- * Return all active (non-superseded) orders pending delivery check, sorted oldest first.
+ * Return all active (non-superseded) orders pending delivery check, sorted latest first by default.
  */
-export function getPendingDeliveryOrders(orders: ArchivedOrder[]): ArchivedOrder[] {
-  return orders
-    .filter((order) => !order.deliveryCheck && !isOrderSuperseded(order, orders))
-    .sort((a, b) => a.date.localeCompare(b.date));
+export function getPendingDeliveryOrders(
+  orders: ArchivedOrder[],
+  sortOrder: SortDirection = "desc"
+): ArchivedOrder[] {
+  const pending = orders.filter(
+    (order) => !order.deliveryCheck && !isOrderSuperseded(order, orders)
+  );
+  return sortByDate(pending, (order) => order.date, sortOrder);
 }
 
 /**
@@ -25,13 +30,14 @@ export function getDeliveryQueueRowStatus(
 }
 
 /**
- * Find the next oldest pending order immediately after saving justCheckedOrderId.
+ * Find the next pending order immediately after saving justCheckedOrderId.
  */
 export function getNextPendingOrderAfterSave(
   orders: ArchivedOrder[],
-  justCheckedOrderId: string
+  justCheckedOrderId: string,
+  sortOrder: SortDirection = "desc"
 ): ArchivedOrder | null {
-  const pending = getPendingDeliveryOrders(orders);
+  const pending = getPendingDeliveryOrders(orders, sortOrder);
   return pending.find((order) => order.id !== justCheckedOrderId) ?? null;
 }
 

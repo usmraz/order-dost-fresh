@@ -1,11 +1,16 @@
 import {
+  PrimaryCtaButton,
+  ScreenBackground,
+  ScreenHeader,
+  SectionHeader,
+} from "@/components/DesignSystem";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import {
   Category,
   CategoryDiscountRates,
   Product,
 } from "@/constants/defaultData";
-import { ABSPolicy,
- ArchivedOrder,
- useAppData } from "@/context/AppDataContext";
+import { ABSPolicy, ArchivedOrder, useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
@@ -13,12 +18,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
-import React,
- { useCallback,
- useEffect,
- useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -398,10 +399,9 @@ function validateAndParseBackup(rawText: string, fileName?: string): RestorePrev
 }
 
 export default function BackupManagerScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { importData, data } = useAppData();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 8;
 
   // Backup checkboxes (all ticked by default)
   const [backupSelection, setBackupSelection] = useState<SelectionMap>({ ...DEFAULT_SELECTION });
@@ -915,18 +915,12 @@ export default function BackupManagerScreen() {
     : false;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View style={styles.headerTitle}>
-          <Text style={styles.headerTitleText}>Backup Manager</Text>
-          <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-            Local file backup & selective restore
-          </Text>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Backup Manager"
+        subtitle="Local file backup & selective restore"
+        showBack
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -936,8 +930,8 @@ export default function BackupManagerScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* 1. CREATE BACKUP */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>CREATE BACKUP</Text>
+        <View style={[getCardStyle(isDark, 18), styles.card]}>
+          <SectionHeader>CREATE BACKUP</SectionHeader>
           <Text style={[styles.cardDesc, { color: colors.mutedForeground }]}>
             Choose what to include in your backup file. Saved as a .json file in{" "}
             {DISPLAY_DOWNLOADS_PATH}.
@@ -953,8 +947,8 @@ export default function BackupManagerScreen() {
                   style={[
                     styles.checkboxRow,
                     {
-                      backgroundColor: checked ? `${colors.primary}12` : colors.background,
-                      borderColor: checked ? colors.primary : colors.border,
+                      backgroundColor: checked ? `${colors.primary}12` : colors.surfaceInner,
+                      borderColor: checked ? colors.primary : colors.divider,
                     },
                   ]}
                   activeOpacity={0.75}
@@ -973,8 +967,8 @@ export default function BackupManagerScreen() {
                   <Text style={[styles.checkboxLabel, { color: colors.foreground }]}>
                     {item.label}
                   </Text>
-                  <View style={[styles.countPill, { backgroundColor: colors.secondary }]}>
-                    <Text style={[styles.countPillText, { color: colors.foreground }]}>
+                  <View style={[styles.countPill, { backgroundColor: colors.pillBg }]}>
+                    <Text style={[styles.countPillText, { color: colors.pillText }]}>
                       {item.count}
                     </Text>
                   </View>
@@ -988,7 +982,7 @@ export default function BackupManagerScreen() {
               style={[
                 styles.statusMsg,
                 {
-                  backgroundColor: `${colors.destructive}15`,
+                  backgroundColor: colors.destructiveTintBg,
                   borderColor: colors.destructive,
                 },
               ]}
@@ -1000,21 +994,12 @@ export default function BackupManagerScreen() {
             </View>
           )}
 
-          <TouchableOpacity
+          <PrimaryCtaButton
+            label={savingBackup ? "Creating Backup..." : "Create Backup"}
+            iconName={savingBackup ? undefined : "download"}
             onPress={handleCreateBackup}
             disabled={savingBackup}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary, opacity: savingBackup ? 0.7 : 1 }]}
-            activeOpacity={0.85}
-          >
-            {savingBackup ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Feather name="download" size={17} color="#fff" />
-            )}
-            <Text style={styles.primaryBtnText}>
-              {savingBackup ? "Creating Backup..." : "Create Backup"}
-            </Text>
-          </TouchableOpacity>
+          />
 
           {lastBackup && (
             <View
@@ -1084,8 +1069,8 @@ export default function BackupManagerScreen() {
         </View>
 
         {/* 2. RESTORE FROM FILE */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>RESTORE BACKUP</Text>
+        <View style={[getCardStyle(isDark, 18), styles.card]}>
+          <SectionHeader>RESTORE BACKUP</SectionHeader>
           <Text style={[styles.cardDesc, { color: colors.mutedForeground }]}>
             Pick a .json backup file to preview its contents and choose which items to restore. Your
             current data is auto-saved safely before any restore.
@@ -1096,14 +1081,14 @@ export default function BackupManagerScreen() {
             style={[
               styles.secondaryBtn,
               {
-                backgroundColor: colors.secondary,
-                borderColor: colors.border,
+                backgroundColor: colors.pillBg,
+                borderColor: colors.divider,
               },
             ]}
             activeOpacity={0.85}
           >
-            <Feather name="upload" size={17} color={colors.foreground} />
-            <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>
+            <Feather name="upload" size={17} color={colors.pillText} />
+            <Text style={[styles.secondaryBtnText, { color: colors.pillText }]}>
               Restore From File
             </Text>
           </TouchableOpacity>
@@ -1145,12 +1130,12 @@ export default function BackupManagerScreen() {
 
         {/* 3. SAVED BACKUPS LIST */}
         {Platform.OS !== "web" && (
-          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[getCardStyle(isDark, 18), styles.card]}>
             <View style={styles.listHeaderRow}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>
+                <SectionHeader>
                   SAVED BACKUPS ({backupFiles.length})
-                </Text>
+                </SectionHeader>
                 <Text style={[styles.folderSub, { color: colors.mutedForeground }]}>
                   {hasDownloadsAccess
                     ? DISPLAY_DOWNLOADS_PATH
@@ -1386,17 +1371,17 @@ export default function BackupManagerScreen() {
                 disabled={!hasRestoreSelection || restoring}
                 style={[
                   styles.primaryBtn,
+                  getPrimaryCtaStyle(false, 52),
                   {
-                    backgroundColor: colors.primary,
                     opacity: !hasRestoreSelection || restoring ? 0.5 : 1,
                   },
                 ]}
                 activeOpacity={0.85}
               >
                 {restoring ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color="#0B1120" />
                 ) : (
-                  <Feather name="check" size={17} color="#fff" />
+                  <Feather name="check" size={17} color="#0B1120" />
                 )}
                 <Text style={styles.primaryBtnText}>
                   {restoring ? "Restoring..." : "Confirm Restore"}
@@ -1482,7 +1467,7 @@ export default function BackupManagerScreen() {
           </View>
         )}
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -1535,7 +1520,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
   },
-  primaryBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
+  primaryBtnText: { color: "#0B1120", fontSize: 15, fontFamily: "Inter_700Bold" },
 
   secondaryBtn: {
     flexDirection: "row",

@@ -176,9 +176,20 @@ type AppDataAction =
       supersededDate?: string;
     }
   | { type: "SAVE_DELIVERY_CHECK"; orderId: string; deliveryCheck: DeliveryCheckData }
+  | { type: "REVERT_DELIVERY_CHECK"; orderId: string; previousDeliveryCheck?: DeliveryCheckData }
   | { type: "RECORD_CREDIT_PAYMENT"; orderId: string; amount: number; paymentDate?: string }
   | { type: "MARK_CREDIT_ORDER_PAID"; orderId: string }
+  | {
+      type: "RESTORE_CREDIT_STATE";
+      orderId: string;
+      creditTotal?: number;
+      creditStatus?: "Unpaid" | "Partial" | "Paid";
+      creditPaidAmount?: number;
+      creditDueDate?: string;
+      creditPayments?: CreditPaymentEntry[];
+    }
   | { type: "DELETE_ORDER"; id: string }
+  | { type: "RESTORE_DELETED_ORDER"; order: ArchivedOrder; previousIndex?: number }
   | { type: "IMPORT"; data: Omit<AppData, "loaded"> };
 
 const STORAGE_KEY = "order_dost_app_data_v5";
@@ -425,6 +436,16 @@ function reducer(state: AppData, action: AppDataAction): AppData {
       };
       break;
     }
+    case "REVERT_DELIVERY_CHECK":
+      next = {
+        ...state,
+        orders: state.orders.map((o) =>
+          o.id === action.orderId
+            ? { ...o, deliveryCheck: action.previousDeliveryCheck }
+            : o
+        ),
+      };
+      break;
     case "RECORD_CREDIT_PAYMENT":
       next = {
         ...state,
@@ -487,9 +508,40 @@ function reducer(state: AppData, action: AppDataAction): AppData {
         }),
       };
       break;
+    case "RESTORE_CREDIT_STATE":
+      next = {
+        ...state,
+        orders: state.orders.map((o) => {
+          if (o.id !== action.orderId) return o;
+          return {
+            ...o,
+            creditTotal: action.creditTotal ?? o.creditTotal ?? o.finalAmount ?? o.netTotal,
+            creditStatus: action.creditStatus ?? "Unpaid",
+            creditPaidAmount: action.creditPaidAmount ?? 0,
+            creditDueDate: action.creditDueDate,
+            creditPayments: action.creditPayments ?? [],
+          };
+        }),
+      };
+      break;
     case "DELETE_ORDER":
       next = { ...state, orders: state.orders.filter((o) => o.id !== action.id) };
       break;
+    case "RESTORE_DELETED_ORDER": {
+      if (state.orders.some((o) => o.id === action.order.id)) {
+        return state;
+      }
+      const nextOrders = [...state.orders];
+      const idx =
+        action.previousIndex !== undefined &&
+        action.previousIndex >= 0 &&
+        action.previousIndex <= nextOrders.length
+          ? action.previousIndex
+          : 0;
+      nextOrders.splice(idx, 0, action.order);
+      next = { ...state, orders: nextOrders };
+      break;
+    }
     case "IMPORT":
       next = {
         ...action.data,
@@ -528,9 +580,21 @@ interface AppDataContextValue {
   archiveOrder: (order: ArchivedOrder) => void;
   markOrderRevised: (id: string) => void;
   saveDeliveryCheck: (orderId: string, deliveryCheck: DeliveryCheckData) => void;
+  revertDeliveryCheck: (orderId: string, previousDeliveryCheck?: DeliveryCheckData) => void;
   recordCreditPayment: (orderId: string, amount: number) => void;
   markCreditOrderPaid: (orderId: string) => void;
+  restoreCreditOrderState: (
+    orderId: string,
+    snapshot: {
+      creditTotal?: number;
+      creditStatus?: "Unpaid" | "Partial" | "Paid";
+      creditPaidAmount?: number;
+      creditDueDate?: string;
+      creditPayments?: CreditPaymentEntry[];
+    }
+  ) => void;
   deleteOrder: (id: string) => void;
+  restoreDeletedOrder: (order: ArchivedOrder, previousIndex?: number) => void;
   saveDraft: (draft: DraftOrder) => void;
   deleteDraft: (id: string) => void;
   importData: (data: Omit<AppData, "loaded">) => void;
@@ -794,6 +858,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [data.orders, persistWelcomeSummary]
   );
 
+  const revertDeliveryCheck = useCallback(
+    (orderId: string, previousDeliveryCheck?: DeliveryCheckData) => {
+      dispatch({ type: "REVERT_DELIVERY_CHECK", orderId, previousDeliveryCheck });
+      const nextOrders = data.orders.map((o) =>
+        o.id === orderId ? { ...o, deliveryCheck: previousDeliveryCheck } : o
+      );
+      const computed = computeWelcomeSummaryFromOrders(nextOrders);
+      setWelcomeSummary(computed);
+      persistWelcomeSummary(computed);
+    },
+    [data.orders, persistWelcomeSummary]
+  );
+
   const recalculateWelcomeSummary = useCallback(() => {
     const computed = computeWelcomeSummaryFromOrders(data.orders);
     setWelcomeSummary(computed);
@@ -808,6 +885,30 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: "MARK_CREDIT_ORDER_PAID", orderId });
   }, []);
 
+  const restoreCreditOrderState = useCallback(
+    (
+      orderId: string,
+      snapshot: {
+        creditTotal?: number;
+        creditStatus?: "Unpaid" | "Partial" | "Paid";
+        creditPaidAmount?: number;
+        creditDueDate?: string;
+        creditPayments?: CreditPaymentEntry[];
+      }
+    ) => {
+      dispatch({
+        type: "RESTORE_CREDIT_STATE",
+        orderId,
+        creditTotal: snapshot.creditTotal,
+        creditStatus: snapshot.creditStatus,
+        creditPaidAmount: snapshot.creditPaidAmount,
+        creditDueDate: snapshot.creditDueDate,
+        creditPayments: snapshot.creditPayments,
+      });
+    },
+    []
+  );
+
   const deleteOrder = useCallback(
     (id: string) => {
       dispatch({ type: "DELETE_ORDER", id });
@@ -815,6 +916,26 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       const computed = computeWelcomeSummaryFromOrders(remaining);
       setWelcomeSummary(computed);
       persistWelcomeSummary(computed);
+    },
+    [data.orders, persistWelcomeSummary]
+  );
+
+  const restoreDeletedOrder = useCallback(
+    (order: ArchivedOrder, previousIndex?: number) => {
+      dispatch({ type: "RESTORE_DELETED_ORDER", order, previousIndex });
+      if (!data.orders.some((o) => o.id === order.id)) {
+        const nextOrders = [...data.orders];
+        const idx =
+          previousIndex !== undefined &&
+          previousIndex >= 0 &&
+          previousIndex <= nextOrders.length
+            ? previousIndex
+            : 0;
+        nextOrders.splice(idx, 0, order);
+        const computed = computeWelcomeSummaryFromOrders(nextOrders);
+        setWelcomeSummary(computed);
+        persistWelcomeSummary(computed);
+      }
     },
     [data.orders, persistWelcomeSummary]
   );
@@ -875,9 +996,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         archiveOrder,
         markOrderRevised,
         saveDeliveryCheck,
+        revertDeliveryCheck,
         recordCreditPayment,
         markCreditOrderPaid,
+        restoreCreditOrderState,
         deleteOrder,
+        restoreDeletedOrder,
         saveDraft,
         deleteDraft,
         importData,

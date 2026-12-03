@@ -1,7 +1,13 @@
 import {
- KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
-import { ABSPolicy,
- useAppData } from "@/context/AppDataContext";
+  PrimaryCtaButton,
+  ScreenBackground,
+  ScreenHeader,
+} from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { sortByDate, useSortOrder } from "@/utils/sortPreferences";
+import { getCardStyle } from "@/constants/colors";
+import { ABSPolicy, useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
   checkAndSyncAbsNotifications,
@@ -11,13 +17,8 @@ import { computeAbsConsumptionMap } from "@/utils/absSnapshot";
 import { confirmAction } from "@/utils/confirm";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router,
- useLocalSearchParams } from "expo-router";
-import React,
- { useEffect,
- useMemo,
- useRef,
- useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Modal,
@@ -119,10 +120,9 @@ const BLANK: ABSPolicy = {
 
 export default function ABSManagerScreen() {
   const { focusPolicyId } = useLocalSearchParams<{ focusPolicyId?: string }>();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, addABSPolicy, updateABSPolicy, deleteABSPolicy } = useAppData();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 8;
   const listRef = useRef<FlatList<ABSPolicy>>(null);
 
   const [editPolicy, setEditPolicy] = useState<ABSPolicy | null>(null);
@@ -154,19 +154,30 @@ export default function ABSManagerScreen() {
   }, []);
 
   // Keep ABS end-date notifications synced when policies change
+  const [sortOrder, toggleSortOrder] = useSortOrder("abs_manager", "desc");
+  const sortedPolicies = useMemo(
+    () =>
+      sortByDate(
+        data.absPolicies,
+        (p) => p.startDate || p.endDate || "",
+        sortOrder
+      ),
+    [data.absPolicies, sortOrder]
+  );
+
   useEffect(() => {
     checkAndSyncAbsNotifications(data.absPolicies);
   }, [data.absPolicies]);
 
   useEffect(() => {
-    if (!focusPolicyId || data.absPolicies.length === 0) return;
-    const idx = data.absPolicies.findIndex((p) => p.id === focusPolicyId);
+    if (!focusPolicyId || sortedPolicies.length === 0) return;
+    const idx = sortedPolicies.findIndex((p) => p.id === focusPolicyId);
     if (idx < 0) return;
     const t = setTimeout(() => {
       listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.2 });
     }, 150);
     return () => clearTimeout(t);
-  }, [focusPolicyId, data.absPolicies]);
+  }, [focusPolicyId, sortedPolicies]);
 
   const openNew = () => {
     setForm({ ...BLANK, id: genId(), startDate: getTodayYMD() });
@@ -365,48 +376,52 @@ export default function ABSManagerScreen() {
       : "";
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View style={styles.headerTitle}>
-          <Text style={styles.headerTitleText}>ABS Manager</Text>
-          <Text style={[styles.headerSub, { color: "#FFFFFFBB" }]}>
-            Advance Booking Scheme policies
-          </Text>
-        </View>
-        <TouchableOpacity
-          onPress={openNew}
-          style={[styles.addBtn, { backgroundColor: "#FFFFFF22" }]}
-        >
-          <Feather name="plus" size={20} color="#fff" />
-        </TouchableOpacity>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="ABS Manager"
+        subtitle="Advance Booking Scheme policies"
+        showBack
+        rightSlot={
+          <TouchableOpacity
+            onPress={openNew}
+            style={[styles.addBtn, { backgroundColor: colors.primary }]}
+          >
+            <Feather name="plus" size={20} color="#fff" />
+          </TouchableOpacity>
+        }
+      />
 
       {data.absPolicies.length === 0 ? (
         <View style={styles.empty}>
           <Feather name="star" size={52} color={colors.mutedForeground} />
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+          <Text style={[styles.emptyTitle, { color: colors.titleText }]}>
             No ABS policies yet
           </Text>
           <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
             Create policies for advance booking schemes
           </Text>
-          <TouchableOpacity
+          <PrimaryCtaButton
+            label="Create Policy"
+            iconName="add"
             onPress={openNew}
-            style={[styles.createBtn, { backgroundColor: colors.primary }]}
-          >
-            <Feather name="plus" size={18} color="#fff" />
-            <Text style={styles.createBtnText}>Create Policy</Text>
-          </TouchableOpacity>
+            style={{ minWidth: 200 }}
+          />
         </View>
       ) : (
         <FlatList
           ref={listRef}
-          data={data.absPolicies}
+          data={sortedPolicies}
           keyExtractor={(p) => p.id}
           onScrollToIndexFailed={() => {}}
+          ListHeaderComponent={
+            <View style={styles.listToolbarRow}>
+              <Text style={[styles.listCountLabel, { color: colors.mutedForeground }]}>
+                {sortedPolicies.length}{" "}
+                {sortedPolicies.length === 1 ? "policy" : "policies"}
+              </Text>
+              <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
+            </View>
+          }
           renderItem={({ item }) => {
             const expired = isPolicyExpired(item);
             const active = isPolicyActive(item);
@@ -441,15 +456,15 @@ export default function ABSManagerScreen() {
             return (
               <View
                 style={[
+                  getCardStyle(isDark, 18),
                   styles.policyCard,
                   {
-                    backgroundColor: colors.card,
                     borderColor: isFocused
                       ? colors.primary
                       : active
                         ? colors.accent
-                        : colors.border,
-                    borderWidth: isFocused || active ? 2 : 1,
+                        : colors.cardBorder,
+                    borderWidth: isFocused || active ? 2 : colors.cardBorderWidth,
                   },
                 ]}
               >
@@ -518,7 +533,7 @@ export default function ABSManagerScreen() {
                         style={[
                           styles.progressFill,
                           {
-                            backgroundColor: isLimitReached ? "#ef4444" : "#7A2B83",
+                            backgroundColor: isLimitReached ? colors.destructive : colors.primary,
                             width: `${usedRatio * 100}%`,
                           },
                         ]}
@@ -1029,7 +1044,7 @@ export default function ABSManagerScreen() {
           </View>
         </Modal>
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -1305,4 +1320,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   calFooterBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  listToolbarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  listCountLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
 });

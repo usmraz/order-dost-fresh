@@ -1,10 +1,8 @@
-import {
- CategoryBadge } from "@/components/CategoryBadge";
-import { CATEGORIES,
- Category,
- Product } from "@/constants/defaultData";
-import { isProductCoveredByPolicy,
- useAppData } from "@/context/AppDataContext";
+import { CategoryBadge } from "@/components/CategoryBadge";
+import { ScreenBackground, SectionHeader } from "@/components/DesignSystem";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { CATEGORIES, Category, Product } from "@/constants/defaultData";
+import { isProductCoveredByPolicy, useAppData } from "@/context/AppDataContext";
 import {
   buildDraftOrder,
   calculateItemTotal,
@@ -20,20 +18,18 @@ import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React,
- { useEffect,
- useMemo,
- useRef,
- useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from "react-native";
 import { ScaledTextInputRef, Text, TextInput } from "@/components/ScaledText";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const PAYMENT_MODES = ["Cash", "BG", "Credit"] as const;
 
@@ -55,7 +51,7 @@ interface AddItemCardProps {
 }
 
 function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddItemCardProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { state } = useOrder();
   const { data, getActivePolicies } = useAppData();
 
@@ -904,21 +900,21 @@ function OrderItemCard({
                       setAbsDropdownOpen(false);
                       onPaymentModeChange(mode);
                     }}
-                    style={[
-                      styles.expandedTypeChip,
-                      {
-                        backgroundColor: isSelected ? "#7A2B83" : colors.secondary,
-                        borderColor: isSelected ? "#7A2B83" : colors.border,
-                      },
-                    ]}
-                    activeOpacity={0.8}
-                  >
-                    <Text
                       style={[
-                        styles.expandedTypeChipText,
-                        { color: isSelected ? "#FFFFFF" : colors.foreground },
+                        styles.expandedTypeChip,
+                        {
+                          backgroundColor: isSelected ? colors.primary : colors.pillBg,
+                          borderColor: isSelected ? colors.primary : colors.divider,
+                        },
                       ]}
+                      activeOpacity={0.8}
                     >
+                      <Text
+                        style={[
+                          styles.expandedTypeChipText,
+                          { color: isSelected ? "#FFFFFF" : colors.pillText },
+                        ]}
+                      >
                       {mode}
                     </Text>
                   </TouchableOpacity>
@@ -1109,7 +1105,7 @@ type PendingMasterUpdate =
   | { kind: "category"; code: string; value: Category };
 
 export default function NewOrderScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const {
     state,
     addItem,
@@ -1128,6 +1124,9 @@ export default function NewOrderScreen() {
   } = useOrder();
   const { data, saveDraft, updateProduct, getEffectiveABSDiscount } = useAppData();
   const tabBarHeight = useBottomTabBarHeight();
+  const insets = useSafeAreaInsets();
+  const bottomNavOffset = Math.max(Platform.OS === "web" ? 16 : insets.bottom, 16);
+  const footerBottomPad = Math.max(tabBarHeight, 66) + bottomNavOffset + 12;
   const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [search, setSearch] = useState("");
@@ -1307,22 +1306,32 @@ export default function NewOrderScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScreenBackground>
 
       {/* ── Header ── */}
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: "transparent",
+            borderBottomWidth: 1,
+            borderBottomColor: colors.divider,
+            paddingTop: headerTopPad,
+          },
+        ]}
+      >
 
         {/* Row 1: Title + Final Amount + Clear */}
         <View style={styles.headerTop}>
           <View>
-            <Text style={styles.appName}>Order Dost</Text>
-            <Text style={styles.brandName}>Naya Sawera</Text>
+            <Text style={[styles.appName, { color: colors.titleText }]}>Order Dost</Text>
+            <Text style={[styles.brandName, { color: colors.mutedForeground }]}>Naya Sawera</Text>
           </View>
           <View style={styles.headerTopRight}>
             {state.items.length > 0 && (
               <View style={styles.finalAmountBlock}>
-                <Text style={styles.finalAmountLabel}>Final Amount</Text>
-                <Text style={styles.finalAmountValue}>{fmt(finalAmount)}</Text>
+                <Text style={[styles.finalAmountLabel, { color: colors.mutedForeground }]}>Final Amount</Text>
+                <Text style={[styles.finalAmountValue, { color: colors.primaryText }]}>{fmt(finalAmount)}</Text>
               </View>
             )}
           </View>
@@ -1348,46 +1357,51 @@ export default function NewOrderScreen() {
                       }
                     }
                   }}
-                  style={[styles.modePill, { backgroundColor: isActive ? "#FFFFFF" : "#FFFFFF22" }]}
+                  style={[
+                    styles.modePill,
+                    {
+                      backgroundColor: isActive ? colors.primary : colors.pillBg,
+                    },
+                  ]}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.modePillText, { color: isActive ? colors.primary : "#FFFFFF" }]}>
+                  <Text style={[styles.modePillText, { color: isActive ? "#FFFFFF" : colors.pillText }]}>
                     {paymentOption}
                   </Text>
                 </TouchableOpacity>
               );
             })}
           </View>
-          <View style={[styles.whtBox, { backgroundColor: "#FFFFFF18", borderColor: "#FFFFFF33" }]}>
-            <Text style={styles.whtLabel}>WHT</Text>
+          <View style={[styles.whtBox, { backgroundColor: colors.inputBg, borderColor: colors.input }]}>
+            <Text style={[styles.whtLabel, { color: colors.mutedForeground }]}>WHT</Text>
             <TextInput
               value={whtInput}
               onChangeText={setWhtInput}
               onBlur={handleWhtBlur}
               keyboardType="decimal-pad"
               selectTextOnFocus
-              style={styles.whtInput}
+              style={[styles.whtInput, { color: colors.foreground }]}
             />
-            <Text style={styles.whtPct}>%</Text>
+            <Text style={[styles.whtPct, { color: colors.mutedForeground }]}>%</Text>
           </View>
         </View>
 
         {/* Row 3: Search */}
-        <View style={[styles.searchBox, { backgroundColor: "#FFFFFF22" }]}>
-          <Feather name="search" size={15} color="#FFFFFF99" />
+        <View style={[styles.searchBox, { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.input }]}>
+          <Feather name="search" size={15} color={colors.mutedForeground} />
           <TextInput
             ref={searchRef}
             placeholder="Search product or code..."
-            placeholderTextColor="#FFFFFF66"
+            placeholderTextColor={colors.mutedForeground}
             value={search}
             onChangeText={(t) => { setSearch(t); setSelectedProduct(null); }}
             numberOfLines={1}
             multiline={false}
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: colors.foreground }]}
           />
           {search.length > 0 && (
             <TouchableOpacity onPress={() => { setSearch(""); setSelectedProduct(null); }}>
-              <Feather name="x" size={15} color="#FFFFFF99" />
+              <Feather name="x" size={15} color={colors.mutedForeground} />
             </TouchableOpacity>
           )}
         </View>
@@ -1397,7 +1411,7 @@ export default function NewOrderScreen() {
         style={styles.scrollView}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 }]}
       >
         {draftSavedVisible && (
           <View style={[styles.draftToast, { backgroundColor: colors.success }]}>
@@ -1483,9 +1497,9 @@ export default function NewOrderScreen() {
         {state.items.length > 0 && (
           <View style={styles.section}>
             <View style={styles.orderItemsHeaderRow}>
-              <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]} numberOfLines={1}>
+              <SectionHeader style={{ flex: 1 }}>
                 Order Items - {state.items.length} product{state.items.length > 1 ? "s" : ""}
-              </Text>
+              </SectionHeader>
               <View style={styles.orderItemsActions}>
                 <TouchableOpacity
                   onPress={handleSaveDraft}
@@ -1554,7 +1568,7 @@ export default function NewOrderScreen() {
             ))}
 
             {/* Order summary */}
-            <View style={[styles.summaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[getCardStyle(isDark, 18), styles.summaryBox]}>
               <View style={styles.summaryRow}>
                 <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>Gross Total</Text>
                 <Text style={[styles.summaryVal, { color: colors.foreground }]}>{fmt(grossTotal)}</Text>
@@ -1571,9 +1585,9 @@ export default function NewOrderScreen() {
                 <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>WHT ({state.whtRate}%)</Text>
                 <Text style={[styles.summaryVal, { color: colors.mutedForeground }]}>+{fmt(whtAmount)}</Text>
               </View>
-              <View style={[styles.summaryFinalRow, { borderTopColor: colors.border }]}>
-                <Text style={[styles.summaryFinalLabel, { color: colors.foreground }]}>Final Amount</Text>
-                <Text style={[styles.summaryFinalVal, { color: colors.primary }]}>{fmt(finalAmount)}</Text>
+              <View style={[styles.summaryFinalRow, { borderTopColor: colors.divider }]}>
+                <Text style={[styles.summaryFinalLabel, { color: colors.titleText }]}>Final Amount</Text>
+                <Text style={[styles.summaryFinalVal, { color: colors.primaryText }]}>{fmt(finalAmount)}</Text>
               </View>
             </View>
           </View>
@@ -1583,7 +1597,7 @@ export default function NewOrderScreen() {
         {state.items.length === 0 && search.trim().length === 0 && (
           <View style={styles.emptyState}>
             <Feather name="shopping-cart" size={44} color={colors.mutedForeground} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No items yet</Text>
+            <Text style={[styles.emptyTitle, { color: colors.titleText }]}>No items yet</Text>
             <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
               Search for a product above to start building your order
             </Text>
@@ -1596,9 +1610,9 @@ export default function NewOrderScreen() {
         style={[
           styles.stickyFooter,
           {
-            backgroundColor: colors.card,
-            borderTopColor: colors.border,
-            marginBottom: tabBarHeight,
+            backgroundColor: isDark ? "#101522" : "#FFF9EF",
+            borderTopColor: colors.divider,
+            paddingBottom: footerBottomPad,
           },
         ]}
       >
@@ -1609,31 +1623,37 @@ export default function NewOrderScreen() {
           Net: {fmtRs(netTotal)} | Final: {fmtRs(finalAmount)}
         </Text>
         <View style={styles.footerButtonsRow}>
-          <TouchableOpacity
+          <Pressable
             onPress={handleSaveDraft}
             disabled={state.items.length === 0}
-            style={[
+            style={({ pressed }) => [
               styles.footerSaveDraftBtn,
+              {
+                backgroundColor: colors.pillBg,
+                borderColor: colors.divider,
+                transform: [{ scale: pressed && state.items.length > 0 ? 0.97 : 1 }],
+              },
               state.items.length === 0 && { opacity: 0.5 },
             ]}
-            activeOpacity={0.85}
           >
             <Text
-              style={styles.footerSaveDraftBtnText}
+              style={[styles.footerSaveDraftBtnText, { color: colors.pillText }]}
               numberOfLines={1}
               ellipsizeMode="tail"
               adjustsFontSizeToFit={false}
             >
               Save Draft
             </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+          </Pressable>
+          <Pressable
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               router.push("/(tabs)/sms");
             }}
-            style={styles.footerSmsBtn}
-            activeOpacity={0.85}
+            style={({ pressed }) => [
+              getPrimaryCtaStyle(pressed, 48),
+              { flex: 1, paddingHorizontal: 10 },
+            ]}
           >
             <Text
               style={styles.footerSmsBtnText}
@@ -1641,9 +1661,9 @@ export default function NewOrderScreen() {
               ellipsizeMode="tail"
               adjustsFontSizeToFit={false}
             >
-              Preview SMS & Send
+              Preview SMS &amp; Send
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
       </View>
 
@@ -1657,11 +1677,11 @@ export default function NewOrderScreen() {
         <View style={styles.confirmModalBackdrop}>
           <View
             style={[
+              getCardStyle(isDark, 18),
               styles.confirmModalCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.confirmModalTitle, { color: colors.foreground }]}>
+            <Text style={[styles.confirmModalTitle, { color: colors.titleText }]}>
               {pendingMasterUpdate?.kind === "price"
                 ? "Confirm Price Update"
                 : "Confirm Category Update"}
@@ -1676,7 +1696,7 @@ export default function NewOrderScreen() {
             <View style={styles.confirmModalActions}>
               <TouchableOpacity
                 onPress={handleConfirmMasterUpdatePermanent}
-                style={[styles.confirmModalBtnPrimary, { backgroundColor: "#7A2B83" }]}
+                style={[styles.confirmModalBtnPrimary, getPrimaryCtaStyle(false, 44)]}
                 activeOpacity={0.85}
               >
                 <Text style={styles.confirmModalBtnPrimaryText}>Update Product Master</Text>
@@ -1685,11 +1705,11 @@ export default function NewOrderScreen() {
                 onPress={handleConfirmMasterUpdateOrderOnly}
                 style={[
                   styles.confirmModalBtnSecondary,
-                  { backgroundColor: colors.secondary, borderColor: "#7A2B83" },
+                  { backgroundColor: colors.pillBg, borderColor: colors.divider },
                 ]}
                 activeOpacity={0.85}
               >
-                <Text style={[styles.confirmModalBtnSecondaryText, { color: "#7A2B83" }]}>
+                <Text style={[styles.confirmModalBtnSecondaryText, { color: colors.pillText }]}>
                   This Order Only
                 </Text>
               </TouchableOpacity>
@@ -1697,7 +1717,7 @@ export default function NewOrderScreen() {
                 onPress={handleCancelMasterUpdate}
                 style={[
                   styles.confirmModalBtnCancel,
-                  { borderColor: colors.border },
+                  { borderColor: colors.divider },
                 ]}
                 activeOpacity={0.8}
               >
@@ -1709,7 +1729,7 @@ export default function NewOrderScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -1719,12 +1739,12 @@ const styles = StyleSheet.create({
   // Header
   header: { paddingHorizontal: 14, paddingBottom: 12, gap: 10 },
   headerTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  appName: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
-  brandName: { fontSize: 11, fontFamily: "Inter_500Medium", color: "#FFFFFFBB" },
+  appName: { fontSize: 22, fontFamily: "Inter_700Bold", letterSpacing: -0.4 },
+  brandName: { fontSize: 12, fontFamily: "Inter_500Medium" },
   headerTopRight: { flexDirection: "row", alignItems: "center", gap: 10 },
   finalAmountBlock: { alignItems: "flex-end" },
-  finalAmountLabel: { fontSize: 10, fontFamily: "Inter_500Medium", color: "#FFFFFFBB" },
-  finalAmountValue: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#F9E219" },
+  finalAmountLabel: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  finalAmountValue: { fontSize: 20, fontFamily: "Inter_700Bold" },
   draftToast: {
     flexDirection: "row",
     alignItems: "center",
@@ -1739,30 +1759,29 @@ const styles = StyleSheet.create({
   // Payment + WHT
   paymentWhtRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   paymentModes: { flex: 1, flexDirection: "row", gap: 6 },
-  modePill: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 10 },
+  modePill: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 16 },
   modePillText: { fontSize: 13, fontFamily: "Inter_700Bold" },
   whtBox: {
     flexDirection: "row", alignItems: "center", gap: 3,
-    borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 6,
+    borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6,
   },
-  whtLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#FFFFFFBB" },
-  whtInput: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff", minWidth: 32, textAlign: "center", padding: 0 },
-  whtPct: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#FFFFFFBB" },
+  whtLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  whtInput: { fontSize: 13, fontFamily: "Inter_700Bold", minWidth: 32, textAlign: "center", padding: 0 },
+  whtPct: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
 
   // Search bar
   searchBox: {
     height: 48,
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 16,
+    paddingHorizontal: 14,
     gap: 8,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    color: "#fff",
+    fontFamily: "Inter_500Medium",
     paddingVertical: 0,
     includeFontPadding: false,
   },
@@ -1788,36 +1807,30 @@ const styles = StyleSheet.create({
   },
   footerSaveDraftBtn: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1.5,
-    borderColor: "#7A2B83",
-    borderRadius: 12,
-    paddingVertical: 11,
+    height: 48,
+    borderWidth: 1,
+    borderRadius: 16,
     paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
   },
   footerSaveDraftBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: "Inter_700Bold",
-    color: "#7A2B83",
     textAlign: "center",
   },
   footerSmsBtn: {
     flex: 1,
-    backgroundColor: "#7A2B83",
-    borderWidth: 1.5,
-    borderColor: "#7A2B83",
-    borderRadius: 12,
+    borderRadius: 16,
     paddingVertical: 11,
     paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
   },
   footerSmsBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: "Inter_700Bold",
-    color: "#FFFFFF",
+    color: "#0B1120",
     textAlign: "center",
   },
   section: { gap: 10 },
@@ -2074,7 +2087,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   confirmModalBtnPrimaryText: {
-    color: "#FFFFFF",
+    color: "#0B1120",
     fontSize: 13,
     fontFamily: "Inter_700Bold",
   },
@@ -2160,10 +2173,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   typePill: {
-    backgroundColor: "#7A2B83",
-    paddingHorizontal: 6,
+    backgroundColor: "#2554F5",
+    paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: 8,
     flexShrink: 1,
   },
   pillTextWhite: {
@@ -2180,8 +2193,8 @@ const styles = StyleSheet.create({
   hStepBtn: {
     width: 28,
     height: 28,
-    borderRadius: 7,
-    backgroundColor: "#7A2B83",
+    borderRadius: 9,
+    backgroundColor: "#2554F5",
     alignItems: "center",
     justifyContent: "center",
   },

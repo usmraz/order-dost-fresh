@@ -1,17 +1,12 @@
-import {
- CategoryBadge } from "@/components/CategoryBadge";
+import { CategoryBadge } from "@/components/CategoryBadge";
+import { getCardStyle } from "@/constants/colors";
 import { useAppData } from "@/context/AppDataContext";
-import { calculateItemTotal,
- OrderItem,
- OrderState } from "@/context/OrderContext";
+import { calculateItemTotal, OrderItem, OrderState } from "@/context/OrderContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
-import { StyleSheet,
- TouchableOpacity,
- View ,
-} from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { Text, TextInput } from "@/components/ScaledText";
 
 interface Props {
@@ -26,7 +21,7 @@ function fmt(n: number) {
 }
 
 export function OrderItemRow({ item, state, onQuantityChange, onRemove }: Props) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data, getEffectiveABSDiscount } = useAppData();
   const { grossValue, discountRate, netValue } = calculateItemTotal(
     item,
@@ -52,7 +47,7 @@ export function OrderItemRow({ item, state, onQuantityChange, onRemove }: Props)
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View style={[getCardStyle(isDark, 16), styles.container]}>
       <View style={styles.topRow}>
         <View style={styles.productInfo}>
           <Text style={[styles.code, { color: colors.mutedForeground }]}>#{item.product.code}</Text>
@@ -69,30 +64,30 @@ export function OrderItemRow({ item, state, onQuantityChange, onRemove }: Props)
         <View style={styles.qtyContainer}>
           <TouchableOpacity
             onPress={() => changeQty(-1)}
-            style={[styles.qtyBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+            style={[styles.qtyBtn, { backgroundColor: colors.pillBg, borderColor: colors.divider }]}
             activeOpacity={0.7}
           >
-            <Feather name="minus" size={16} color={colors.foreground} />
+            <Feather name="minus" size={16} color={colors.pillText} />
           </TouchableOpacity>
           <TextInput
             value={item.quantity.toString()}
             onChangeText={handleQuantityChange}
             keyboardType="numeric"
-            style={[styles.qtyInput, { color: colors.foreground, borderColor: colors.border }]}
+            style={[styles.qtyInput, { backgroundColor: colors.inputBg, color: colors.foreground, borderColor: colors.input }]}
             selectTextOnFocus
           />
           <TouchableOpacity
             onPress={() => changeQty(1)}
-            style={[styles.qtyBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+            style={[styles.qtyBtn, { backgroundColor: colors.pillBg, borderColor: colors.divider }]}
             activeOpacity={0.7}
           >
-            <Feather name="plus" size={16} color={colors.foreground} />
+            <Feather name="plus" size={16} color={colors.pillText} />
           </TouchableOpacity>
           <Text style={[styles.ctnsLabel, { color: colors.mutedForeground }]}>ctns</Text>
         </View>
         <View style={styles.valueBlock}>
           <View style={styles.discountRow}>
-            <Text style={[styles.discountRate, { color: colors.primary }]}>{discountRate}% off</Text>
+            <Text style={[styles.discountRate, { color: colors.primaryText }]}>{discountRate}% off</Text>
             <Text style={[styles.grossValue, { color: colors.mutedForeground }]}>{fmt(grossValue)}</Text>
           </View>
           <Text style={[styles.netValue, { color: colors.foreground }]}>{fmt(netValue)}</Text>

@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useReducer } 
 import {
   applySalesDeductionInState,
   applyTargetStockQtyInState,
+  codesMatch,
   CreateBatchInput,
   createStockBatchInState,
   getProductAppStock,
@@ -47,6 +48,18 @@ type StockAction =
       method: StockAdjustmentMethod;
       date: string;
       updates: TargetStockUpdate[];
+    }
+  | {
+      action: "RESTORE_SCOPED_STOCK";
+      productCodes: string[];
+      previousBatches: StockBatch[];
+      prevAdjustmentIds: string[];
+      prevNextBatchSequence?: number;
+    }
+  | {
+      action: "REMOVE_DELIVERY_BATCHES";
+      deliveryDate: string;
+      prevBatchIds?: string[];
     };
 
 const initialStockState: InternalStockState = {
@@ -179,6 +192,42 @@ function stockReducer(
       break;
     }
 
+    case "RESTORE_SCOPED_STOCK": {
+      const targetCodes = dispatched.productCodes;
+      const retainedOtherBatches = state.batches.filter(
+        (b) => !targetCodes.some((c) => codesMatch(b.productCode, c))
+      );
+      const prevAdjSet = new Set(dispatched.prevAdjustmentIds);
+      // Keep original adjustments + any adjustments added for UNRELATED products later
+      const filteredAdjustments = state.adjustments.filter((adj) => {
+        if (prevAdjSet.has(adj.id)) return true;
+        return !targetCodes.some((c) => codesMatch(adj.productCode, c));
+      });
+      next = {
+        ...state,
+        batches: [...dispatched.previousBatches, ...retainedOtherBatches],
+        adjustments: filteredAdjustments,
+        nextBatchSequence:
+          dispatched.prevNextBatchSequence ?? state.nextBatchSequence,
+      };
+      break;
+    }
+
+    case "REMOVE_DELIVERY_BATCHES": {
+      const prevSet = dispatched.prevBatchIds
+        ? new Set(dispatched.prevBatchIds)
+        : null;
+      next = {
+        ...state,
+        batches: state.batches.filter((b) => {
+          if (b.deliveryDate !== dispatched.deliveryDate) return true;
+          if (prevSet && prevSet.has(b.id)) return true;
+          return false;
+        }),
+      };
+      break;
+    }
+
     default:
       return state;
   }
@@ -201,6 +250,13 @@ interface StockContextValue {
   applySalesEntries: (date: string, entries: SalesEntryUpdate[]) => void;
   applyManualUpdates: (date: string, updates: TargetStockUpdate[]) => void;
   applyPhotoSheetUpdates: (date: string, updates: TargetStockUpdate[]) => void;
+  restoreScopedStock: (params: {
+    productCodes: string[];
+    previousBatches: StockBatch[];
+    prevAdjustmentIds: string[];
+    prevNextBatchSequence?: number;
+  }) => void;
+  removeDeliveryBatches: (deliveryDate: string, prevBatchIds?: string[]) => void;
   getAppStock: (productCode: string) => number;
 }
 
@@ -274,6 +330,25 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const restoreScopedStock = useCallback(
+    (params: {
+      productCodes: string[];
+      previousBatches: StockBatch[];
+      prevAdjustmentIds: string[];
+      prevNextBatchSequence?: number;
+    }) => {
+      dispatch({ action: "RESTORE_SCOPED_STOCK", ...params });
+    },
+    []
+  );
+
+  const removeDeliveryBatches = useCallback(
+    (deliveryDate: string, prevBatchIds?: string[]) => {
+      dispatch({ action: "REMOVE_DELIVERY_BATCHES", deliveryDate, prevBatchIds });
+    },
+    []
+  );
+
   const getAppStock = useCallback(
     (productCode: string) => getProductAppStock(state.batches, productCode),
     [state.batches]
@@ -292,6 +367,8 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
         applySalesEntries,
         applyManualUpdates,
         applyPhotoSheetUpdates,
+        restoreScopedStock,
+        removeDeliveryBatches,
         getAppStock,
       }}
     >

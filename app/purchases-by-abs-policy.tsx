@@ -1,22 +1,15 @@
-import {
- MonthYearFilterCard } from "@/components/MonthYearFilterCard";
-import { isOrderSuperseded,
- useAppData } from "@/context/AppDataContext";
+import { ScreenBackground, ScreenHeader, SectionHeader } from "@/components/DesignSystem";
+import { MonthYearFilterCard } from "@/components/MonthYearFilterCard";
+import { PeriodOrdersListCard } from "@/components/PeriodOrdersListCard";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { getPeriodOrdersChronological, useSortOrder } from "@/utils/sortPreferences";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
-import { fmtRs,
- REPORT_MONTH_NAMES } from "@/utils/orderReport";
+import { fmtRs, REPORT_MONTH_NAMES } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
-import React,
- { useMemo,
- useState } from "react";
-import {
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import React, { useMemo, useState } from "react";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -30,14 +23,14 @@ interface AbsPolicyRow {
 }
 
 export default function PurchasesByAbsPolicyScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { data } = useAppData();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth());
+  const [sortOrder, toggleSortOrder] = useSortOrder("purchases_by_abs_policy", "desc");
 
   const reportSummary = useMemo(() => {
     const policyMap = new Map<string, AbsPolicyRow>();
@@ -107,21 +100,33 @@ export default function PurchasesByAbsPolicyScreen() {
     };
   }, [data.orders, selectedYear, selectedMonth]);
 
+  const periodOrders = useMemo(
+    () =>
+      getPeriodOrdersChronological(
+        data.orders,
+        selectedYear,
+        selectedMonth,
+        (order) =>
+          !isOrderSuperseded(order, data.orders) &&
+          order.items.some(
+            (item) =>
+              Boolean(item.paymentMode && item.cashType) &&
+              (item.paymentMode === "ABS" || item.cashType === "ABS")
+          ),
+        sortOrder
+      ),
+    [data.orders, selectedYear, selectedMonth, sortOrder]
+  );
+
   const periodLabel = `${REPORT_MONTH_NAMES[selectedMonth]} ${selectedYear}`;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Purchases by ABS Policy</Text>
-            <Text style={styles.headerSub}>{periodLabel}</Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Purchases by ABS Policy"
+        subtitle={periodLabel}
+        showBack
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -138,7 +143,13 @@ export default function PurchasesByAbsPolicyScreen() {
         />
 
         {/* Total ABS Hero Card */}
-        <View style={[styles.heroCard, { backgroundColor: "#7A2B83" }]}>
+        <View
+          style={[
+            getPrimaryCtaStyle(false),
+            styles.heroCard,
+            { height: undefined, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 18 },
+          ]}
+        >
           <View style={{ flex: 1 }}>
             <Text style={styles.heroLabel}>TOTAL ABS ({periodLabel.toUpperCase()})</Text>
             <Text style={styles.heroValue}>{fmtRs(reportSummary.totalAbs)}</Text>
@@ -149,20 +160,15 @@ export default function PurchasesByAbsPolicyScreen() {
             </Text>
           </View>
           <View style={styles.heroIconBox}>
-            <Feather name="star" size={22} color="#F9E219" />
+            <Feather name="star" size={22} color="#0B1120" />
           </View>
         </View>
 
         {/* Breakdown Card */}
-        <View
-          style={[
-            styles.breakdownCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
+        <View style={[getCardStyle(isDark, 18), styles.breakdownCard]}>
+          <SectionHeader>
             ABS POLICY BREAKDOWN
-          </Text>
+          </SectionHeader>
 
           {reportSummary.rows.length === 0 ? (
             <View style={styles.emptyRows}>
@@ -177,19 +183,19 @@ export default function PurchasesByAbsPolicyScreen() {
                   ? (row.totalNetValue / reportSummary.totalAbs) * 100
                   : 0;
               const isUnspecified = row.policyKey === UNSPECIFIED_ABS_LABEL;
-              const barColor = isUnspecified ? "#6B6470" : "#7A2B83";
+              const barColor = isUnspecified ? colors.mutedForeground : colors.primary;
 
               return (
                 <View
                   key={row.policyKey}
-                  style={[styles.rowItem, { borderBottomColor: colors.border }]}
+                  style={[styles.rowItem, { borderBottomColor: colors.divider }]}
                 >
                   <View style={styles.rowTop}>
                     <View style={styles.rowLabelGroup}>
                       <View
                         style={[
                           styles.dot,
-                          { backgroundColor: isUnspecified ? "#6B6470" : "#F9E219" },
+                          { backgroundColor: isUnspecified ? colors.mutedForeground : colors.accent },
                         ]}
                       />
                       <View style={{ flex: 1 }}>
@@ -226,23 +232,18 @@ export default function PurchasesByAbsPolicyScreen() {
             })
           )}
 
-          <View style={[styles.totalFooterRow, { borderTopColor: colors.border }]}>
-            <Text style={[styles.totalFooterLabel, { color: colors.foreground }]}>
+          <View style={[styles.totalFooterRow, { borderTopColor: colors.divider }]}>
+            <Text style={[styles.totalFooterLabel, { color: colors.titleText }]}>
               Total ABS
             </Text>
-            <Text style={[styles.totalFooterVal, { color: "#4f7942" }]}>
+            <Text style={[styles.totalFooterVal, { color: colors.success }]}>
               {fmtRs(reportSummary.totalAbs)}
             </Text>
           </View>
         </View>
 
         {reportSummary.totalItemCount === 0 && (
-          <View
-            style={[
-              styles.noteCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
+          <View style={[getCardStyle(isDark, 16), styles.noteCard]}>
             <Feather name="info" size={16} color={colors.mutedForeground} />
             <Text style={[styles.noteText, { color: colors.mutedForeground }]}>
               Only ABS items from orders saved with per-item attribution are included.
@@ -250,8 +251,17 @@ export default function PurchasesByAbsPolicyScreen() {
             </Text>
           </View>
         )}
+
+        <PeriodOrdersListCard
+          title={`ABS ORDERS IN ${periodLabel.toUpperCase()}`}
+          orders={periodOrders}
+          headerRight={
+            <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
+          }
+          emptyText={`No ABS orders recorded in ${periodLabel}.`}
+        />
       </ScrollView>
-    </View>
+    </ScreenBackground>
   );
 }
 
@@ -273,26 +283,26 @@ const styles = StyleSheet.create({
   heroLabel: {
     fontSize: 10,
     fontFamily: "Inter_700Bold",
-    color: "#FFFFFFCC",
+    color: "rgba(11, 17, 32, 0.78)",
     letterSpacing: 0.8,
   },
   heroValue: {
     fontSize: 24,
     fontFamily: "Inter_700Bold",
-    color: "#F9E219",
+    color: "#0B1120",
     marginTop: 2,
   },
   heroMeta: {
     fontSize: 12,
     fontFamily: "Inter_500Medium",
-    color: "#FFFFFFCC",
+    color: "rgba(11, 17, 32, 0.78)",
     marginTop: 3,
   },
   heroIconBox: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: "#FFFFFF1E",
+    backgroundColor: "rgba(11, 17, 32, 0.12)",
     alignItems: "center",
     justifyContent: "center",
   },

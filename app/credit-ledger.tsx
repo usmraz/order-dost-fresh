@@ -1,34 +1,33 @@
+import { ScreenBackground, ScreenHeader, SectionHeader } from "@/components/DesignSystem";
+import { SortToggleButton } from "@/components/SortToggleButton";
+import { Text, TextInput } from "@/components/ScaledText";
+import { sortByDate, useSortOrder } from "@/utils/sortPreferences";
+import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
+import { useActivityLog } from "@/context/ActivityLogContext";
 import {
   ArchivedOrder,
   computeCreditDueDateYMD,
-  CreditPaymentEntry,
   getCreditDaysRemaining,
   isOrderSuperseded,
   toLocalCalendarParts,
   useAppData,
 } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
-import {
-  buildOrderNumberMap,
-  fmtRs,
-  formatShortDate,
-  toYMD,
-} from "@/utils/orderReport";
+import { confirmAction } from "@/utils/confirm";
+import { fmtRs, formatShortDate, toYMD } from "@/utils/orderReport";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React,
- { useMemo,
- useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   View,
 } from "react-native";
-import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type CreditFilterTab = "All" | "Unpaid" | "Partial" | "Paid" | "Overdue";
@@ -36,83 +35,38 @@ const FILTER_TABS: CreditFilterTab[] = ["All", "Unpaid", "Partial", "Paid", "Ove
 
 interface CreditLedgerEntry {
   order: ArchivedOrder;
-  orderNumber: string | null;
   creditTotal: number;
   creditStatus: "Unpaid" | "Partial" | "Paid";
   creditPaidAmount: number;
   creditRemaining: number;
-  creditPayments: CreditPaymentEntry[];
   dueDateYMD: string;
   daysRemaining: number;
-  dueBadgeLabel: string;
-  dueBadgeColor: string;
-  dueBadgeBg: string;
-}
-
-function getDueBadgeStyle(daysRemaining: number): {
-  label: string;
-  color: string;
-  bg: string;
-} {
-  if (daysRemaining > 30) {
-    return {
-      label: `${daysRemaining} Days Left`,
-      color: "#4f7942",
-      bg: "#4f79421A",
-    };
-  }
-  if (daysRemaining >= 1) {
-    return {
-      label: `${daysRemaining} Days Left`,
-      color: "#b8860b",
-      bg: "#F9E21933",
-    };
-  }
-  if (daysRemaining === 0) {
-    return {
-      label: "Due Today",
-      color: "#EA580C",
-      bg: "#EA580C1A",
-    };
-  }
-  return {
-    label: `Overdue by ${Math.abs(daysRemaining)} Days`,
-    color: "#ef4444",
-    bg: "#ef44441A",
-  };
-}
-
-function getStatusBadgeStyle(status: "Unpaid" | "Partial" | "Paid"): {
-  color: string;
-  bg: string;
-} {
-  if (status === "Paid") {
-    return { color: "#4f7942", bg: "#4f79421A" };
-  }
-  if (status === "Partial") {
-    return { color: "#b8860b", bg: "#F9E21933" };
-  }
-  return { color: "#7A2B83", bg: "#7A2B8318" };
 }
 
 export default function CreditLedgerScreen() {
-  const { colors } = useTheme();
-  const { data, recordCreditPayment, markCreditOrderPaid } = useAppData();
+  const { colors, isDark } = useTheme();
+  const {
+    data,
+    recordCreditPayment,
+    markCreditOrderPaid,
+    restoreCreditOrderState,
+  } = useAppData();
+  const { recordActivity } = useActivityLog();
   const insets = useSafeAreaInsets();
-  const headerTopPad = Platform.OS === "web" ? 16 : 10;
 
   const [selectedFilter, setSelectedFilter] = useState<CreditFilterTab>("All");
+  const [sortOrder, toggleSortOrder] = useSortOrder("credit_ledger", "desc");
+  const [actionEntry, setActionEntry] = useState<CreditLedgerEntry | null>(null);
   const [pendingPayEntry, setPendingPayEntry] = useState<CreditLedgerEntry | null>(null);
   const [partialModalEntry, setPartialModalEntry] = useState<CreditLedgerEntry | null>(null);
   const [partialAmountText, setPartialAmountText] = useState("");
   const [partialError, setPartialError] = useState("");
 
-  const orderNumberMap = useMemo(() => buildOrderNumberMap(data.orders), [data.orders]);
-
-  const { allEntries, totalUnpaid, totalOverdue, counts } = useMemo(() => {
+  const { allEntries, totalOrderAmount, totalPaid, totalRemaining, counts } = useMemo(() => {
     const entries: CreditLedgerEntry[] = [];
-    let unpaidSum = 0;
-    let overdueSum = 0;
+    let orderSum = 0;
+    let paidSum = 0;
+    let remainingSum = 0;
     let unpaidCount = 0;
     let partialCount = 0;
     let paidCount = 0;
@@ -127,9 +81,6 @@ export default function CreditLedgerScreen() {
       const creditPaidAmount =
         order.creditPaidAmount ?? (creditStatus === "Paid" ? creditTotal : 0);
       const creditRemaining = Math.max(0, creditTotal - creditPaidAmount);
-      const creditPayments = Array.isArray(order.creditPayments)
-        ? [...order.creditPayments].sort((a, b) => a.date.localeCompare(b.date))
-        : [];
 
       const dueParts = order.creditDueDate
         ? toLocalCalendarParts(order.creditDueDate)
@@ -139,15 +90,16 @@ export default function CreditLedgerScreen() {
         : computeCreditDueDateYMD(order.date);
 
       const daysRemaining = getCreditDaysRemaining(dueDateYMD);
-      const badge = getDueBadgeStyle(daysRemaining);
+
+      orderSum += creditTotal;
+      paidSum += creditPaidAmount;
+      remainingSum += creditRemaining;
 
       if (creditStatus !== "Paid") {
-        unpaidSum += creditRemaining;
         if (creditStatus === "Partial") partialCount += 1;
         else unpaidCount += 1;
 
         if (daysRemaining < 0) {
-          overdueSum += creditRemaining;
           overdueCount += 1;
         }
       } else {
@@ -156,30 +108,22 @@ export default function CreditLedgerScreen() {
 
       entries.push({
         order,
-        orderNumber: orderNumberMap.get(order.id) ?? null,
         creditTotal,
         creditStatus,
         creditPaidAmount,
         creditRemaining,
-        creditPayments,
         dueDateYMD,
         daysRemaining,
-        dueBadgeLabel: badge.label,
-        dueBadgeColor: badge.color,
-        dueBadgeBg: badge.bg,
       });
     }
 
-    entries.sort((a, b) => {
-      const cmp = a.dueDateYMD.localeCompare(b.dueDateYMD);
-      if (cmp !== 0) return cmp;
-      return a.order.date.localeCompare(b.order.date);
-    });
+    const sortedEntries = sortByDate(entries, (e) => e.order.date, sortOrder);
 
     return {
-      allEntries: entries,
-      totalUnpaid: unpaidSum,
-      totalOverdue: overdueSum,
+      allEntries: sortedEntries,
+      totalOrderAmount: orderSum,
+      totalPaid: paidSum,
+      totalRemaining: remainingSum,
       counts: {
         All: entries.length,
         Unpaid: unpaidCount,
@@ -188,7 +132,7 @@ export default function CreditLedgerScreen() {
         Overdue: overdueCount,
       },
     };
-  }, [data.orders, orderNumberMap]);
+  }, [data.orders, sortOrder]);
 
   const filteredEntries = useMemo(() => {
     if (selectedFilter === "All") return allEntries;
@@ -240,36 +184,137 @@ export default function CreditLedgerScreen() {
       return;
     }
     const clamped = Math.min(parsed, partialModalEntry.creditRemaining);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    recordCreditPayment(partialModalEntry.order.id, clamped);
-    setPartialModalEntry(null);
-    setPartialAmountText("");
-    setPartialError("");
+    const targetEntry = partialModalEntry;
+    const orderLabel = `Credit Order · ${formatShortDate(targetEntry.order.date)}`;
+    confirmAction(
+      "Confirm Partial Payment",
+      `Record partial payment of ${fmtRs(clamped)} for ${orderLabel}?`,
+      () => {
+        const previousCredit = {
+          creditTotal: targetEntry.creditTotal,
+          creditStatus: targetEntry.creditStatus,
+          creditPaidAmount: targetEntry.creditPaidAmount,
+          creditDueDate: targetEntry.order.creditDueDate ?? targetEntry.dueDateYMD,
+          creditPayments: Array.isArray(targetEntry.order.creditPayments)
+            ? [...targetEntry.order.creditPayments]
+            : [],
+        };
+        const nextPaid = targetEntry.creditPaidAmount + clamped;
+        const willBeFull = targetEntry.creditTotal - nextPaid <= 0.0001;
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        recordCreditPayment(targetEntry.order.id, clamped);
+        recordActivity({
+          action: "Partial Payment",
+          amountText: fmtRs(clamped),
+          targetLabel: orderLabel,
+          previousValue: `${targetEntry.creditStatus} (Paid: ${fmtRs(
+            targetEntry.creditPaidAmount
+          )})`,
+          newValue: willBeFull
+            ? `Paid (${fmtRs(targetEntry.creditTotal)})`
+            : `Partial (Paid: ${fmtRs(nextPaid)})`,
+          revertPayload: {
+            kind: "credit_state",
+            orderId: targetEntry.order.id,
+            previousCredit,
+          },
+        });
+        setPartialModalEntry(null);
+        setPartialAmountText("");
+        setPartialError("");
+      },
+      "Yes, Record Payment"
+    );
   };
 
   const handleConfirmPaid = () => {
     if (!pendingPayEntry) return;
+    const targetEntry = pendingPayEntry;
+    const previousCredit = {
+      creditTotal: targetEntry.creditTotal,
+      creditStatus: targetEntry.creditStatus,
+      creditPaidAmount: targetEntry.creditPaidAmount,
+      creditDueDate: targetEntry.order.creditDueDate ?? targetEntry.dueDateYMD,
+      creditPayments: Array.isArray(targetEntry.order.creditPayments)
+        ? [...targetEntry.order.creditPayments]
+        : [],
+    };
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    markCreditOrderPaid(pendingPayEntry.order.id);
+    markCreditOrderPaid(targetEntry.order.id);
+    recordActivity({
+      action: "Mark Paid",
+      amountText: fmtRs(targetEntry.creditRemaining),
+      targetLabel: `Credit Order · ${formatShortDate(targetEntry.order.date)}`,
+      previousValue: `${targetEntry.creditStatus} (Due: ${formatShortDate(
+        targetEntry.dueDateYMD
+      )})`,
+      newValue: `Paid (${fmtRs(targetEntry.creditTotal)})`,
+      revertPayload: {
+        kind: "credit_state",
+        orderId: targetEntry.order.id,
+        previousCredit,
+      },
+    });
     setPendingPayEntry(null);
   };
 
+  const handleRequestMarkUnpaidAgain = (entry: CreditLedgerEntry) => {
+    const restoredDueYMD =
+      entry.order.creditDueDate ?? computeCreditDueDateYMD(entry.order.date);
+    confirmAction(
+      "Mark as Unpaid Again",
+      `Mark ${fmtRs(entry.creditTotal)} as Unpaid again?`,
+      () => {
+        const previousCredit = {
+          creditTotal: entry.creditTotal,
+          creditStatus: entry.creditStatus,
+          creditPaidAmount: entry.creditPaidAmount,
+          creditDueDate: restoredDueYMD,
+          creditPayments: Array.isArray(entry.order.creditPayments)
+            ? [...entry.order.creditPayments]
+            : [],
+        };
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        restoreCreditOrderState(entry.order.id, {
+          creditTotal: entry.creditTotal,
+          creditStatus: "Unpaid",
+          creditPaidAmount: 0,
+          creditDueDate: restoredDueYMD,
+          creditPayments: [],
+        });
+        recordActivity({
+          action: "Mark Unpaid (Revert)",
+          amountText: fmtRs(entry.creditTotal),
+          targetLabel: `Credit Order · ${formatShortDate(entry.order.date)}`,
+          previousValue: `Paid (${fmtRs(entry.creditTotal)})`,
+          newValue: `Unpaid (Due: ${formatShortDate(restoredDueYMD)})`,
+          revertPayload: {
+            kind: "credit_state",
+            orderId: entry.order.id,
+            previousCredit,
+          },
+        });
+      },
+      "Yes"
+    );
+  };
+
   const openCount = counts.Unpaid + counts.Partial;
+  const headerTint = isDark ? colors.surfaceInner : "#FFF1E5";
+  const headerTextColor = isDark ? colors.titleText : "#C2410C";
+  const activeOrangeGradient = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
+  const inactiveTabBg = isDark ? "#252D3F" : "#FFFFFF";
+  const inactiveTabBorder = isDark ? "rgba(255,255,255,0.14)" : colors.divider;
+  const inactiveTabText = isDark ? "#94A3B8" : "#5A6582";
+  const warmAccentText = isDark ? "#FFB800" : "#C2410C";
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Header */}
-      <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: headerTopPad }]}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Credit Ledger</Text>
-            <Text style={styles.headerSub}>90-day credit payables & partial payments</Text>
-          </View>
-        </View>
-      </View>
+    <ScreenBackground>
+      <ScreenHeader
+        title="Credit Ledger"
+        subtitle="90-day credit payables & payments"
+        showBack
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -278,89 +323,140 @@ export default function CreditLedgerScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Summary Header */}
-        <View style={styles.summaryRow}>
-          <View style={[styles.summaryCard, { backgroundColor: "#7A2B83" }]}>
-            <Text style={styles.summaryCardLabel}>TOTAL UNPAID</Text>
-            <Text style={styles.summaryCardValYellow}>{fmtRs(totalUnpaid)}</Text>
-            <Text style={styles.summaryCardSub}>
-              {openCount} open {openCount === 1 ? "order" : "orders"}
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.summaryCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: counts.Overdue > 0 ? "#ef4444" : colors.border,
-                borderWidth: 1,
-              },
-            ]}
-          >
-            <Text style={[styles.summaryCardLabelDark, { color: colors.mutedForeground }]}>
-              TOTAL OVERDUE
-            </Text>
-            <Text
+        {/* Top Totals Card: Total Order Amount, Total Paid, Total Remaining */}
+        <View style={[getCardStyle(isDark, 16), styles.totalsCard]}>
+          <SectionHeader>CREDIT SUMMARY</SectionHeader>
+          <View style={styles.totalsGrid}>
+            <View
               style={[
-                styles.summaryCardVal,
-                { color: totalOverdue > 0 ? "#ef4444" : "#4f7942" },
+                styles.totalBox,
+                { backgroundColor: colors.surfaceInner, borderColor: colors.divider },
               ]}
             >
-              {fmtRs(totalOverdue)}
-            </Text>
-            <Text style={[styles.summaryCardSubDark, { color: colors.mutedForeground }]}>
-              {counts.Overdue} overdue {counts.Overdue === 1 ? "order" : "orders"}
-            </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[styles.totalLabel, { color: colors.mutedForeground }]}
+              >
+                Total Order Amount
+              </Text>
+              <Text
+                selectable
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+                style={[styles.totalVal, { color: colors.titleText }]}
+              >
+                {fmtRs(totalOrderAmount)}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.totalBox,
+                { backgroundColor: colors.surfaceInner, borderColor: colors.divider },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[styles.totalLabel, { color: colors.mutedForeground }]}
+              >
+                Total Paid
+              </Text>
+              <Text
+                selectable
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+                style={[styles.totalVal, { color: colors.success }]}
+              >
+                {fmtRs(totalPaid)}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.totalBox,
+                { backgroundColor: colors.surfaceInner, borderColor: colors.divider },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[styles.totalLabel, { color: colors.mutedForeground }]}
+              >
+                Total Remaining
+              </Text>
+              <Text
+                selectable
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+                style={[
+                  styles.totalVal,
+                  { color: totalRemaining > 0 ? colors.destructive : colors.success },
+                ]}
+              >
+                {fmtRs(totalRemaining)}
+              </Text>
+            </View>
           </View>
         </View>
 
-        {/* Filter Pills */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          {FILTER_TABS.map((tab) => {
-            const active = selectedFilter === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setSelectedFilter(tab);
-                }}
-                style={[
-                  styles.filterPill,
-                  {
-                    backgroundColor: active ? "#7A2B83" : colors.card,
-                    borderColor: active ? "#7A2B83" : colors.border,
-                  },
-                ]}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.filterPillText,
-                    { color: active ? "#FFFFFF" : colors.foreground },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab} ({counts[tab]})
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {/* Credit Orders List */}
-        {filteredEntries.length === 0 ? (
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
+        {/* Filter Pills + Reorder Button */}
+        <View style={styles.filterToolbarRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flex: 1, minWidth: 0 }}
+            contentContainerStyle={styles.filterRow}
           >
+            {FILTER_TABS.map((tab) => {
+              const active = selectedFilter === tab;
+              return (
+                <TouchableOpacity
+                  key={tab}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setSelectedFilter(tab);
+                  }}
+                  style={[
+                    styles.filterPill,
+                    {
+                      backgroundColor: active ? "#FF7A00" : inactiveTabBg,
+                      borderColor: active ? "#FF7A00" : inactiveTabBorder,
+                      ...(active
+                        ? process.env.EXPO_OS === "web"
+                          ? ({ backgroundImage: activeOrangeGradient } as object)
+                          : ({ experimental_backgroundImage: activeOrangeGradient } as object)
+                        : {}),
+                    },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.filterPillText,
+                      { color: active ? "#0B1120" : inactiveTabText },
+                    ]}
+                  >
+                    {tab} ({counts[tab]})
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          <SortToggleButton sortOrder={sortOrder} onToggle={toggleSortOrder} />
+        </View>
+
+        {/* 5-Column Credit Ledger Table */}
+        {filteredEntries.length === 0 ? (
+          <View style={[getCardStyle(isDark, 24), styles.emptyCard]}>
             <Feather name="check-circle" size={34} color={colors.mutedForeground} />
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
               No {selectedFilter === "All" ? "credit" : selectedFilter.toLowerCase()} orders
@@ -370,173 +466,285 @@ export default function CreditLedgerScreen() {
             </Text>
           </View>
         ) : (
-          filteredEntries.map((entry) => {
-            const isPaid = entry.creditStatus === "Paid";
-            const statusStyle = getStatusBadgeStyle(entry.creditStatus);
-            const orderLabel = entry.orderNumber
-              ? `Order ${entry.orderNumber}`
-              : `Order #${entry.order.id.slice(-6)}`;
-            const paidRatio =
-              entry.creditTotal > 0
-                ? Math.min(1, Math.max(0, entry.creditPaidAmount / entry.creditTotal))
-                : isPaid
-                  ? 1
-                  : 0;
-            const paidPct = Math.round(paidRatio * 100);
-
-            return (
-              <View
-                key={entry.order.id}
-                style={[
-                  styles.orderCard,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor:
-                      !isPaid && entry.daysRemaining < 0 ? "#ef4444" : colors.border,
-                  },
-                ]}
+          <View style={[getCardStyle(isDark, 0), styles.tableCard]}>
+            <View style={styles.tableTopRow}>
+              <Text
+                numberOfLines={1}
+                style={[styles.tableTitle, { color: colors.titleText }]}
               >
-                {/* Top Row: Order ID + Date + Status Badge */}
-                <View style={styles.cardTopRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.orderTitle, { color: colors.foreground }]}>
-                      {orderLabel} · {formatShortDate(entry.order.date)}
-                    </Text>
-                    <Text style={[styles.orderIdMeta, { color: colors.mutedForeground }]}>
-                      ID: {entry.order.id}
-                    </Text>
-                  </View>
-                  <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
-                    <Text style={[styles.statusBadgeText, { color: statusStyle.color }]}>
-                      {entry.creditStatus}
-                    </Text>
-                  </View>
-                </View>
+                Credit Entries ({filteredEntries.length})
+              </Text>
+              {openCount > 0 && (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.tableHint, { color: colors.mutedForeground }]}
+                >
+                  Tap row for options
+                </Text>
+              )}
+            </View>
 
-                {/* Due Date & Days Remaining */}
-                <View style={[styles.dueRow, { borderTopColor: colors.border }]}>
-                  <View style={styles.dueDateWrap}>
-                    <Feather name="calendar" size={13} color={colors.mutedForeground} />
-                    <Text style={[styles.dueDateText, { color: colors.foreground }]}>
-                      Due Date: {formatShortDate(entry.dueDateYMD)}
-                    </Text>
-                  </View>
-                  {!isPaid && (
-                    <View style={[styles.dueBadge, { backgroundColor: entry.dueBadgeBg }]}>
-                      <Text style={[styles.dueBadgeText, { color: entry.dueBadgeColor }]}>
-                        {entry.dueBadgeLabel}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* Financial Figures */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={true}
+              nestedScrollEnabled={true}
+              contentContainerStyle={styles.tableScrollContent}
+            >
+              <View style={styles.tableInnerWrap}>
                 <View
                   style={[
-                    styles.amountsGrid,
-                    { backgroundColor: colors.background, borderColor: colors.border },
+                    styles.tableHeaderRow,
+                    { backgroundColor: headerTint, borderBottomColor: colors.divider },
                   ]}
                 >
-                  <View style={styles.amountCol}>
-                    <Text style={[styles.amountLabel, { color: colors.mutedForeground }]}>
-                      Credit Total
-                    </Text>
-                    <Text style={[styles.amountVal, { color: colors.foreground }]}>
-                      {fmtRs(entry.creditTotal)}
-                    </Text>
-                  </View>
-                  <View style={styles.amountCol}>
-                    <Text style={[styles.amountLabel, { color: colors.mutedForeground }]}>
-                      Paid
-                    </Text>
-                    <Text style={[styles.amountVal, { color: "#4f7942" }]}>
-                      {fmtRs(entry.creditPaidAmount)}
-                    </Text>
-                  </View>
-                  <View style={styles.amountCol}>
-                    <Text style={[styles.amountLabel, { color: colors.mutedForeground }]}>
-                      Remaining
-                    </Text>
-                    <Text
-                      style={[
-                        styles.amountVal,
-                        { color: isPaid ? "#4f7942" : "#7A2B83" },
-                      ]}
-                    >
-                      {fmtRs(entry.creditRemaining)}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Progress Indicator (Paid / Credit Total) */}
-                <View style={styles.progressWrap}>
-                  <View style={[styles.progressTrack, { backgroundColor: colors.muted }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        {
-                          backgroundColor: isPaid ? "#4f7942" : "#7A2B83",
-                          width: `${paidRatio * 100}%`,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={[styles.progressCaption, { color: colors.mutedForeground }]}>
-                    {paidPct}% paid ({fmtRs(entry.creditPaidAmount)} / {fmtRs(entry.creditTotal)})
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.thText, styles.colDate, { color: headerTextColor }]}
+                  >
+                    Date
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.thText,
+                      styles.colOrderAmount,
+                      styles.rightAlign,
+                      { color: headerTextColor },
+                    ]}
+                  >
+                    Order Amount
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.thText,
+                      styles.colPaid,
+                      styles.rightAlign,
+                      { color: headerTextColor },
+                    ]}
+                  >
+                    Paid
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.thText,
+                      styles.colRemaining,
+                      styles.rightAlign,
+                      { color: headerTextColor },
+                    ]}
+                  >
+                    Remaining
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.thText,
+                      styles.colDueDate,
+                      styles.rightAlign,
+                      { color: headerTextColor },
+                    ]}
+                  >
+                    Due Date
                   </Text>
                 </View>
 
-                {/* Payment History */}
-                {entry.creditPayments.length > 0 && (
-                  <View
-                    style={[
-                      styles.historyBox,
-                      { backgroundColor: colors.background, borderColor: colors.border },
-                    ]}
-                  >
-                    <Text style={[styles.historyTitle, { color: colors.mutedForeground }]}>
-                      PAYMENT HISTORY
-                    </Text>
-                    {entry.creditPayments.map((payment) => (
-                      <View key={payment.id} style={styles.historyRow}>
-                        <Feather name="check" size={12} color="#4f7942" />
-                        <Text style={[styles.historyText, { color: colors.foreground }]}>
-                          {formatShortDate(payment.date)} — {fmtRs(payment.amount)}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
+                {filteredEntries.map((entry, idx) => {
+                  const isPaid = entry.creditStatus === "Paid";
+                  const isOverdue = !isPaid && entry.daysRemaining < 0;
+                  const isLast = idx === filteredEntries.length - 1;
 
-                {/* Action Buttons (Unpaid or Partial) */}
-                {!isPaid && (
-                  <View style={styles.cardActionsRow}>
-                    <TouchableOpacity
-                      onPress={() => openPartialModal(entry)}
-                      style={[styles.partialBtn, { backgroundColor: "#7A2B83" }]}
-                      activeOpacity={0.85}
-                    >
-                      <Feather name="plus-circle" size={14} color="#FFFFFF" />
-                      <Text style={styles.actionBtnText}>Partial Payment</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                  return (
+                    <Pressable
+                      key={entry.order.id}
                       onPress={() => {
                         Haptics.selectionAsync();
-                        setPendingPayEntry(entry);
+                        setActionEntry(entry);
                       }}
-                      style={[styles.markPaidBtn, { backgroundColor: "#4f7942" }]}
-                      activeOpacity={0.85}
+                      style={({ pressed }) => [
+                        styles.tableDataRow,
+                        {
+                          borderBottomWidth: isLast ? 0 : 1,
+                          borderBottomColor: colors.divider,
+                          backgroundColor: pressed
+                            ? headerTint
+                            : idx % 2 === 1
+                              ? colors.surfaceInner
+                              : colors.card,
+                        },
+                      ]}
                     >
-                      <Feather name="check-circle" size={14} color="#FFFFFF" />
-                      <Text style={styles.actionBtnText}>Mark as Paid</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.tdText, styles.colDate, { color: colors.foreground }]}
+                      >
+                        {formatShortDate(entry.order.date)}
+                      </Text>
+                      <Text
+                        selectable
+                        numberOfLines={1}
+                        style={[
+                          styles.tdAmount,
+                          styles.colOrderAmount,
+                          styles.rightAlign,
+                          { color: colors.titleText },
+                        ]}
+                      >
+                        {fmtRs(entry.creditTotal)}
+                      </Text>
+                      <Text
+                        selectable
+                        numberOfLines={1}
+                        style={[
+                          styles.tdAmount,
+                          styles.colPaid,
+                          styles.rightAlign,
+                          { color: colors.success },
+                        ]}
+                      >
+                        {fmtRs(entry.creditPaidAmount)}
+                      </Text>
+                      <Text
+                        selectable
+                        numberOfLines={1}
+                        style={[
+                          styles.tdAmount,
+                          styles.colRemaining,
+                          styles.rightAlign,
+                          { color: isPaid ? colors.success : colors.destructive },
+                        ]}
+                      >
+                        {fmtRs(entry.creditRemaining)}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.tdText,
+                          styles.colDueDate,
+                          styles.rightAlign,
+                          { color: isOverdue ? colors.destructive : colors.foreground },
+                        ]}
+                      >
+                        {formatShortDate(entry.dueDateYMD)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-            );
-          })
+            </ScrollView>
+          </View>
         )}
       </ScrollView>
+
+      {/* Row Action Modal */}
+      <Modal
+        visible={actionEntry !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setActionEntry(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[getCardStyle(isDark, 20), styles.modalCard]}>
+            <Text style={[styles.modalTitle, { color: colors.titleText }]}>
+              {actionEntry?.creditStatus === "Paid" ? "Paid Credit Order" : "Credit Payment"}
+            </Text>
+            {actionEntry && (
+              <Text style={[styles.modalMessage, { color: colors.mutedForeground }]}>
+                Order Date: {formatShortDate(actionEntry.order.date)}
+                {"\n"}Order Amount: {fmtRs(actionEntry.creditTotal)}
+                {"\n"}
+                {actionEntry.creditStatus === "Paid"
+                  ? `Status: Paid · Due: ${formatShortDate(actionEntry.dueDateYMD)}`
+                  : `Remaining: ${fmtRs(actionEntry.creditRemaining)}`}
+              </Text>
+            )}
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                onPress={() => {
+                  const target = actionEntry;
+                  setActionEntry(null);
+                  if (target) {
+                    Haptics.selectionAsync();
+                    router.push({
+                      pathname: "/order-detail",
+                      params: { orderId: target.order.id },
+                    });
+                  }
+                }}
+                style={[styles.modalBtnPrimary, getPrimaryCtaStyle(false, 46)]}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.modalBtnPrimaryText, { color: "#0B1120" }]}>
+                  View Details
+                </Text>
+              </TouchableOpacity>
+
+              {actionEntry?.creditStatus === "Paid" ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    const target = actionEntry;
+                    setActionEntry(null);
+                    if (target) handleRequestMarkUnpaidAgain(target);
+                  }}
+                  style={[styles.modalBtnPrimary, { backgroundColor: colors.destructive }]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.modalBtnPrimaryText}>
+                    Mark as Unpaid Again (Revert)
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const target = actionEntry;
+                      setActionEntry(null);
+                      if (target) openPartialModal(target);
+                    }}
+                    style={[
+                      styles.modalBtnPrimary,
+                      {
+                        backgroundColor: colors.surfaceInner,
+                        borderWidth: 1,
+                        borderColor: colors.divider,
+                      },
+                    ]}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={[styles.modalBtnPrimaryText, { color: colors.titleText }]}>
+                      Partial Payment
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const target = actionEntry;
+                      setActionEntry(null);
+                      if (target) {
+                        Haptics.selectionAsync();
+                        setPendingPayEntry(target);
+                      }
+                    }}
+                    style={[styles.modalBtnPrimary, { backgroundColor: colors.success }]}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.modalBtnPrimaryText}>Mark as Paid</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              <TouchableOpacity
+                onPress={() => setActionEntry(null)}
+                style={[styles.modalBtnCancel, { borderColor: colors.divider }]}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.modalBtnCancelText, { color: colors.mutedForeground }]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Record Partial Payment Modal */}
       <Modal
@@ -546,16 +754,11 @@ export default function CreditLedgerScreen() {
         onRequestClose={() => setPartialModalEntry(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+          <View style={[getCardStyle(isDark, 20), styles.modalCard]}>
+            <Text style={[styles.modalTitle, { color: colors.titleText }]}>
               Record Partial Payment
             </Text>
-            <Text style={[styles.modalRemainingText, { color: "#7A2B83" }]}>
+            <Text style={[styles.modalRemainingText, { color: warmAccentText }]}>
               {partialModalEntry
                 ? `Remaining Amount: ${fmtRs(partialModalEntry.creditRemaining)}`
                 : ""}
@@ -576,34 +779,33 @@ export default function CreditLedgerScreen() {
                   styles.amountInput,
                   {
                     color: colors.foreground,
-                    backgroundColor: colors.background,
-                    borderColor: partialError ? "#ef4444" : colors.border,
+                    backgroundColor: colors.inputBg,
+                    borderColor: partialError ? colors.destructive : colors.input,
                   },
                 ]}
               />
             </View>
 
-            {/* Quick Actions */}
             <View style={styles.quickFillRow}>
               <TouchableOpacity
                 onPress={() => handleQuickFill(50000)}
                 style={[
                   styles.quickFillBtn,
-                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                  { backgroundColor: inactiveTabBg, borderColor: inactiveTabBorder },
                 ]}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.quickFillText, { color: colors.primary }]}>50,000</Text>
+                <Text style={[styles.quickFillText, { color: warmAccentText }]}>50,000</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => handleQuickFill(100000)}
                 style={[
                   styles.quickFillBtn,
-                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                  { backgroundColor: inactiveTabBg, borderColor: inactiveTabBorder },
                 ]}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.quickFillText, { color: colors.primary }]}>100,000</Text>
+                <Text style={[styles.quickFillText, { color: warmAccentText }]}>100,000</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() =>
@@ -611,31 +813,35 @@ export default function CreditLedgerScreen() {
                 }
                 style={[
                   styles.quickFillBtn,
-                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                  { backgroundColor: inactiveTabBg, borderColor: inactiveTabBorder },
                 ]}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.quickFillText, { color: colors.primary }]}>
+                <Text style={[styles.quickFillText, { color: warmAccentText }]}>
                   Full Remaining
                 </Text>
               </TouchableOpacity>
             </View>
 
             {partialError !== "" && (
-              <Text style={styles.inlineErrorText}>{partialError}</Text>
+              <Text style={[styles.inlineErrorText, { color: colors.destructive }]}>
+                {partialError}
+              </Text>
             )}
 
             <View style={styles.modalActions}>
               <TouchableOpacity
                 onPress={handleConfirmPartialPayment}
-                style={[styles.modalBtnPrimary, { backgroundColor: "#7A2B83" }]}
+                style={[styles.modalBtnPrimary, getPrimaryCtaStyle(false, 44)]}
                 activeOpacity={0.85}
               >
-                <Text style={styles.modalBtnPrimaryText}>Confirm Payment</Text>
+                <Text style={[styles.modalBtnPrimaryText, { color: "#0B1120" }]}>
+                  Confirm Payment
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setPartialModalEntry(null)}
-                style={[styles.modalBtnCancel, { borderColor: colors.border }]}
+                style={[styles.modalBtnCancel, { borderColor: colors.divider }]}
                 activeOpacity={0.8}
               >
                 <Text style={[styles.modalBtnCancelText, { color: colors.mutedForeground }]}>
@@ -655,31 +861,28 @@ export default function CreditLedgerScreen() {
         onRequestClose={() => setPendingPayEntry(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+          <View style={[getCardStyle(isDark, 20), styles.modalCard]}>
+            <Text style={[styles.modalTitle, { color: colors.titleText }]}>
               Confirm Payment
             </Text>
             <Text style={[styles.modalMessage, { color: colors.mutedForeground }]}>
               {pendingPayEntry
-                ? `Mark remaining ${fmtRs(pendingPayEntry.creditRemaining)} as fully paid?`
+                ? `Mark ${fmtRs(pendingPayEntry.creditRemaining)} remaining for Credit Order (${formatShortDate(
+                    pendingPayEntry.order.date
+                  )}) as fully paid?`
                 : ""}
             </Text>
             <View style={styles.modalActions}>
               <TouchableOpacity
                 onPress={handleConfirmPaid}
-                style={[styles.modalBtnPrimary, { backgroundColor: "#4f7942" }]}
+                style={[styles.modalBtnPrimary, { backgroundColor: colors.success }]}
                 activeOpacity={0.85}
               >
                 <Text style={styles.modalBtnPrimaryText}>Confirm - Mark Paid</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setPendingPayEntry(null)}
-                style={[styles.modalBtnCancel, { borderColor: colors.border }]}
+                style={[styles.modalBtnCancel, { borderColor: colors.divider }]}
                 activeOpacity={0.8}
               >
                 <Text style={[styles.modalBtnCancelText, { color: colors.mutedForeground }]}>
@@ -690,206 +893,109 @@ export default function CreditLedgerScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { paddingHorizontal: 14, paddingBottom: 14 },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  backBtn: { padding: 4 },
-  headerTitle: { fontSize: 19, fontFamily: "Inter_700Bold", color: "#fff" },
-  headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#FFFFFFBB", marginTop: 1 },
   scrollContent: { padding: 14, gap: 12 },
 
-  summaryRow: { flexDirection: "row", gap: 10 },
-  summaryCard: {
+  totalsCard: { gap: 10 },
+  totalsGrid: { flexDirection: "row", gap: 6 },
+  totalBox: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 14,
-    padding: 14,
-    gap: 3,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    gap: 4,
   },
-  summaryCardLabel: {
-    fontSize: 10,
+  totalLabel: {
+    fontSize: 10.5,
+    fontFamily: "Inter_600SemiBold",
+    lineHeight: 14,
+  },
+  totalVal: {
+    fontSize: 13,
     fontFamily: "Inter_700Bold",
-    color: "#FFFFFFCC",
-    letterSpacing: 0.7,
-  },
-  summaryCardLabelDark: {
-    fontSize: 10,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: 0.7,
-  },
-  summaryCardValYellow: {
-    fontSize: 19,
-    fontFamily: "Inter_700Bold",
-    color: "#F9E219",
-  },
-  summaryCardVal: {
-    fontSize: 19,
-    fontFamily: "Inter_700Bold",
-  },
-  summaryCardSub: {
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
-    color: "#FFFFFFCC",
-  },
-  summaryCardSubDark: {
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
+    fontVariant: ["tabular-nums"],
   },
 
-  filterRow: {
-    gap: 6,
-    paddingVertical: 2,
+  filterToolbarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
+  filterRow: { gap: 6, paddingVertical: 2, paddingRight: 8 },
   filterPill: {
+    flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 16,
     borderWidth: 1,
   },
-  filterPillText: {
-    fontSize: 12,
-    fontFamily: "Inter_700Bold",
-  },
+  filterPillText: { fontSize: 12, fontFamily: "Inter_700Bold" },
 
-  emptyCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 28,
-    alignItems: "center",
-    gap: 8,
-  },
+  emptyCard: { alignItems: "center", gap: 8 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
   emptySub: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
 
-  orderCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 14,
-    gap: 10,
-  },
-  cardTopRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  orderTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  orderIdMeta: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 100,
-  },
-  statusBadgeText: { fontSize: 11, fontFamily: "Inter_700Bold" },
-
-  dueRow: {
+  tableCard: { overflow: "hidden" },
+  tableScrollContent: { minWidth: "100%" },
+  tableInnerWrap: { minWidth: "100%" },
+  tableTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderTopWidth: 1,
-    paddingTop: 10,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 10,
     gap: 8,
-    flexWrap: "wrap",
   },
-  dueDateWrap: {
+  tableTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
+  tableHint: { fontSize: 11, fontFamily: "Inter_500Medium" },
+
+  tableHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    gap: 8,
   },
-  dueDateText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  dueBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  dueBadgeText: { fontSize: 11, fontFamily: "Inter_700Bold" },
-
-  amountsGrid: {
+  tableDataRow: {
     flexDirection: "row",
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 10,
-    gap: 6,
-  },
-  amountCol: {
-    flex: 1,
     alignItems: "center",
-    gap: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 8,
   },
-  amountLabel: { fontSize: 10, fontFamily: "Inter_500Medium" },
-  amountVal: { fontSize: 13, fontFamily: "Inter_700Bold" },
-
-  progressWrap: { gap: 4 },
-  progressTrack: {
-    height: 7,
-    borderRadius: 100,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: 100,
-  },
-  progressCaption: {
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
-    textAlign: "right",
-  },
-
-  historyBox: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 10,
-    gap: 5,
-  },
-  historyTitle: {
-    fontSize: 10,
+  thText: {
+    fontSize: 11.5,
     fontFamily: "Inter_700Bold",
-    letterSpacing: 0.7,
-    marginBottom: 2,
+    lineHeight: 15,
   },
-  historyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  historyText: {
+  tdText: {
     fontSize: 12,
     fontFamily: "Inter_500Medium",
+    lineHeight: 16,
+    fontVariant: ["tabular-nums"],
   },
-
-  cardActionsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  partialBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    borderRadius: 10,
-    paddingVertical: 10,
-  },
-  markPaidBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    borderRadius: 10,
-    paddingVertical: 10,
-  },
-  actionBtnText: {
-    color: "#FFFFFF",
-    fontSize: 12.5,
+  tdAmount: {
+    fontSize: 12,
     fontFamily: "Inter_700Bold",
+    lineHeight: 16,
+    fontVariant: ["tabular-nums"],
   },
+  rightAlign: { textAlign: "right" },
+  colDate: { width: 110, minWidth: 110, flexShrink: 0 },
+  colOrderAmount: { width: 140, minWidth: 140, flexShrink: 0 },
+  colPaid: { width: 140, minWidth: 140, flexShrink: 0 },
+  colRemaining: { width: 140, minWidth: 140, flexShrink: 0 },
+  colDueDate: { width: 110, minWidth: 110, flexShrink: 0 },
 
   modalBackdrop: {
     flex: 1,
@@ -898,14 +1004,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 20,
   },
-  modalCard: {
-    width: "100%",
-    maxWidth: 360,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 18,
-    gap: 12,
-  },
+  modalCard: { width: "100%", maxWidth: 360, gap: 12 },
   modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
   modalRemainingText: { fontSize: 14, fontFamily: "Inter_700Bold" },
   modalMessage: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19 },
@@ -913,37 +1012,27 @@ const styles = StyleSheet.create({
   inputLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   amountInput: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
     fontFamily: "Inter_700Bold",
   },
-  quickFillRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
+  quickFillRow: { flexDirection: "row", gap: 6 },
   quickFillBtn: {
     flex: 1,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "center",
   },
-  quickFillText: {
-    fontSize: 11.5,
-    fontFamily: "Inter_700Bold",
-  },
-  inlineErrorText: {
-    color: "#ef4444",
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
-  },
+  quickFillText: { fontSize: 11.5, fontFamily: "Inter_700Bold" },
+  inlineErrorText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   modalActions: { gap: 8, marginTop: 4 },
   modalBtnPrimary: {
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 11,
     alignItems: "center",
     justifyContent: "center",
@@ -954,14 +1043,11 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
   },
   modalBtnCancel: {
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
     paddingVertical: 10,
     alignItems: "center",
     justifyContent: "center",
   },
-  modalBtnCancelText: {
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-  },
+  modalBtnCancelText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
 });
