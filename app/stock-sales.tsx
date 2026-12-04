@@ -152,7 +152,9 @@ export default function StockSalesEntryScreen() {
 
     confirmAction(
       "Confirm Stock Sales",
-      `Deduct ${totalSoldUnits} from stock for ${targetSummary}?`,
+      `Deduct ${totalSoldUnits} ${
+        totalSoldUnits === 1 ? "pack" : "packs"
+      } from stock for ${targetSummary}?`,
       () => {
         const codes = pendingEntries.map((e) => e.productCode);
         const totalBefore = pendingEntries.reduce((s, e) => s + e.appStock, 0);
@@ -174,10 +176,10 @@ export default function StockSalesEntryScreen() {
 
         recordActivity({
           action: "Update Stock",
-          amountText: `-${totalSoldUnits} qty`,
+          amountText: `-${totalSoldUnits} packs`,
           targetLabel: targetSummary,
-          previousValue: `${totalBefore} in stock`,
-          newValue: `${Math.max(0, totalBefore - totalSoldUnits)} in stock`,
+          previousValue: `${totalBefore} packs in stock`,
+          newValue: `${Math.max(0, totalBefore - totalSoldUnits)} packs in stock`,
           revertPayload,
         });
 
@@ -195,7 +197,7 @@ export default function StockSalesEntryScreen() {
     <ScreenBackground>
       <ScreenHeader
         title="Sales Entry (Stock Out)"
-        subtitle={`FIFO deduction per product · ${totalSoldUnits} ctns selected`}
+        subtitle={`FIFO deduction per product · ${totalSoldUnits} packs selected`}
         showBack
       />
 
@@ -307,7 +309,7 @@ export default function StockSalesEntryScreen() {
                     ]}
                   >
                     <Text style={[styles.stockPillText, { color: colors.success }]}>
-                      Stock: {item.appStock}
+                      Stock: {item.appStock} packs
                     </Text>
                   </View>
                 </View>
@@ -315,7 +317,7 @@ export default function StockSalesEntryScreen() {
                 {/* Stepper Row (like order card) */}
                 <View style={[styles.stepperRow, { borderTopColor: colors.border }]}>
                   <Text style={[styles.stepperLabel, { color: colors.mutedForeground }]}>
-                    Sold Qty:
+                    Sold Qty (packs):
                   </Text>
                   <View style={styles.stepperControls}>
                     <TouchableOpacity
@@ -433,7 +435,8 @@ export default function StockSalesEntryScreen() {
                     </Text>
                   </View>
                   <Text style={[styles.historyDelta, { color: colors.destructive }]}>
-                    {adj.quantityChange} ctn
+                    {adj.quantityChange}{" "}
+                    {Math.abs(adj.quantityChange) === 1 ? "pack" : "packs"}
                   </Text>
                 </View>
               );

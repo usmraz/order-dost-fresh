@@ -81,16 +81,24 @@ function buildDeliveryHtml(order: ArchivedOrder): string {
     .map((i) => {
       const shortageText =
         i.shortageQty > 0
-          ? `<span class="danger">Shortage: ${i.shortageQty} ctn${
-              i.reason ? ` (${escapeHtml(i.reason)})` : ""
-            }</span>`
+          ? `<span class="danger">Shortage: ${i.shortageQty} pack${
+              i.shortageQty === 1 ? "" : "s"
+            }${i.reason ? ` (${escapeHtml(i.reason)})` : ""}</span>`
           : i.excessQty > 0
-            ? `<span class="warn">Excess: +${i.excessQty} ctn</span>`
+            ? `<span class="warn">Excess: +${i.excessQty} pack${
+                i.excessQty === 1 ? "" : "s"
+              }</span>`
             : `<span class="success">OK</span>`;
+      const orderedLabel = `${i.orderedQty} ctn${i.orderedQty === 1 ? "" : "s"}${
+        typeof i.expectedPacks === "number"
+          ? ` (${i.expectedPacks} pack${i.expectedPacks === 1 ? "" : "s"})`
+          : ""
+      }`;
+      const receivedLabel = `${i.receivedQty} pack${i.receivedQty === 1 ? "" : "s"}`;
       return `<tr>
         <td>${escapeHtml(i.productName)}</td>
-        <td class="num">${i.orderedQty}</td>
-        <td class="num">${i.receivedQty}</td>
+        <td class="num">${orderedLabel}</td>
+        <td class="num">${receivedLabel}</td>
         <td>${shortageText}</td>
       </tr>`;
     })

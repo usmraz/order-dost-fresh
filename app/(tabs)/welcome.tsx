@@ -1692,7 +1692,7 @@ export default function WelcomeScreen() {
                     adjustsFontSizeToFit
                     minimumFontScale={0.85}
                   >
-                    {batch.batchNo} · {batch.quantityRemaining} ctns · Exp:{" "}
+                    {batch.batchNo} · {batch.quantityRemaining} packs · Exp:{" "}
                     {formatStockDate(batch.expiryDate)}
                   </Text>
                 </Pressable>
@@ -1759,7 +1759,7 @@ export default function WelcomeScreen() {
                       }}
                       numberOfLines={1}
                     >
-                      {batch.quantityRemaining} ctns
+                      {batch.quantityRemaining} packs
                     </Text>
                   </Pressable>
                 ))}

@@ -78,8 +78,8 @@ test("5. Expiring Soon product rows use 2-line layout with no days-left pill bg,
   );
   assert.ok(
     cardBlock.includes("gap: 12") &&
-      cardBlock.includes("ctns · Exp:"),
-    "Rows must use 12px gap and single-line 'B-XXX · N ctns · Exp: <date>' subtitle"
+      cardBlock.includes("packs · Exp:"),
+    "Rows must use 12px gap and single-line 'B-XXX · N packs · Exp: <date>' subtitle"
   );
   assert.ok(
     cardBlock.includes("params: { batch: batch.batchNo }"),

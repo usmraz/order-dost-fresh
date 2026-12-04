@@ -140,7 +140,7 @@ export default function ManualStockUpdateScreen() {
 
     confirmAction(
       "Confirm Manual Stock Update",
-      `Update stock for ${targetSummary} to ${totalNewQty} total?`,
+      `Update stock for ${targetSummary} to ${totalNewQty} packs total?`,
       () => {
         const codes = pendingUpdates.map((u) => u.productCode);
         const totalOldQty = pendingUpdates.reduce(
@@ -166,10 +166,10 @@ export default function ManualStockUpdateScreen() {
 
         recordActivity({
           action: "Update Stock",
-          amountText: `${totalNewQty} qty`,
+          amountText: `${totalNewQty} packs`,
           targetLabel: targetSummary,
-          previousValue: `${totalOldQty} in stock`,
-          newValue: `${totalNewQty} in stock`,
+          previousValue: `${totalOldQty} packs in stock`,
+          newValue: `${totalNewQty} packs in stock`,
           revertPayload,
         });
 
@@ -282,13 +282,13 @@ export default function ManualStockUpdateScreen() {
                     {row.name}
                   </Text>
                   <Text style={[styles.appStockText, { color: colors.mutedForeground }]}>
-                    App Stock: {row.appStock} ctns
+                    App Stock: {row.appStock} packs
                   </Text>
                 </View>
 
                 <View style={styles.inputCol}>
                   <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>
-                    Actual
+                    Actual (packs)
                   </Text>
                   <TextInput
                     value={actualTextMap[row.code] ?? ""}

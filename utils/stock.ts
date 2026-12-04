@@ -259,7 +259,7 @@ export function previewFifoStockChange(
           batchId: batch.id,
           batchNo: batch.batchNo,
           delta: -take,
-          label: `${batch.batchNo} - Deduct ${take}`,
+          label: `${batch.batchNo} - Deduct ${take} ${take === 1 ? "pack" : "packs"}`,
         });
         remainingToDeduct -= take;
       }
@@ -282,7 +282,7 @@ export function previewFifoStockChange(
         batchId: newest.id,
         batchNo: newest.batchNo,
         delta: difference,
-        label: `Add +${difference} to ${newest.batchNo} (Newest Batch)`,
+        label: `Add +${difference} ${difference === 1 ? "pack" : "packs"} to ${newest.batchNo} (Newest Batch)`,
       });
     }
   }
