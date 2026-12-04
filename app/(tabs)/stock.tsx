@@ -10,7 +10,6 @@ import { SortToggleButton } from "@/components/SortToggleButton";
 import { Text, TextInput } from "@/components/ScaledText";
 import { exportCompactStockA4Pdf, exportDetailedStockA4Pdf } from "@/utils/activeStockPdf";
 import { confirmAction } from "@/utils/confirm";
-import { cartonsToPacks } from "@/utils/packQuantity";
 import {
   sortByDate,
   sortStockBatches,
@@ -81,14 +80,6 @@ export default function StockScreen() {
     return map;
   }, [data.products]);
 
-  const packSizeByCode = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of data.products) {
-      map.set(normalizeStockCode(p.code), p.packSize);
-    }
-    return map;
-  }, [data.products]);
-
   const totalUnitsInStock = useMemo(
     () => batches.reduce((sum, b) => sum + b.quantityRemaining, 0),
     [batches]
@@ -107,12 +98,10 @@ export default function StockScreen() {
         : batches;
 
     const normalizedNameMap = new Map<string, string>();
-    const normalizedPackMap = new Map<string, string>();
     const filtered = relevantBatches.filter((b) => {
       const key = normalizeStockCode(b.productCode) || b.productCode;
       const resolvedName = productNameByCode.get(key) ?? b.productName;
       normalizedNameMap.set(b.productCode, resolvedName);
-      normalizedPackMap.set(b.productCode, packSizeByCode.get(key) ?? "1");
       if (!q) return true;
       return (
         resolvedName.toLowerCase().includes(q) ||
@@ -126,23 +115,18 @@ export default function StockScreen() {
       filtered,
       normalizedNameMap,
       stockSortBy,
-      stockSortDir,
-      (b) => cartonsToPacks(b.quantityRemaining, normalizedPackMap.get(b.productCode))
+      stockSortDir
     ).map((batch) => ({
       batch,
       displayName:
         normalizedNameMap.get(batch.productCode) ?? batch.productName,
-      displayQtyPacks: cartonsToPacks(
-        batch.quantityRemaining,
-        normalizedPackMap.get(batch.productCode)
-      ),
+      displayQtyPacks: batch.quantityRemaining,
     }));
   }, [
     batches,
     search,
     selectedTab,
     productNameByCode,
-    packSizeByCode,
     stockSortBy,
     stockSortDir,
   ]);
@@ -218,7 +202,7 @@ export default function StockScreen() {
 
     confirmAction(
       "Confirm Stock Update",
-      `Update batch/expiry for ${targetBatch.productName} (Qty ${targetBatch.quantityRemaining}, Batch ${nextBatchLabel})?`,
+      `Update batch/expiry for ${targetBatch.productName} (${targetBatch.quantityRemaining} packs, Batch ${nextBatchLabel})?`,
       () => {
         const revertPayload = buildScopedStockSnapshot(
           [targetBatch.productCode],
@@ -229,7 +213,7 @@ export default function StockScreen() {
         updateBatchDetails(targetBatch.id, editBatchNo, editExpiryDate);
         recordActivity({
           action: "Update Stock",
-          amountText: `${targetBatch.quantityRemaining} qty`,
+          amountText: `${targetBatch.quantityRemaining} packs`,
           targetLabel: targetBatch.productName,
           previousValue: `${targetBatch.batchNo} · Exp: ${prevExpiryLabel}`,
           newValue: `${nextBatchLabel} · Exp: ${nextExpiryLabel}`,
@@ -294,7 +278,7 @@ export default function StockScreen() {
     <ScreenBackground>
       <ScreenHeader
         title="Stock Management"
-        subtitle={`${totalUnitsInStock} ctns in stock · ${activeBatchCount} active ${
+        subtitle={`${totalUnitsInStock} packs in stock · ${activeBatchCount} active ${
           activeBatchCount === 1 ? "batch" : "batches"
         }`}
       />
@@ -577,7 +561,7 @@ export default function StockScreen() {
                               { color: headerTextColor },
                             ]}
                           >
-                            Qty
+                            Qty (Packs)
                           </Text>
                         </View>
                         <View style={styles.colExpiry}>
@@ -742,7 +726,7 @@ export default function StockScreen() {
                           { color: isAdd ? colors.success : colors.destructive },
                         ]}
                       >
-                        {isAdd ? `+${adj.quantityChange}` : adj.quantityChange} ctns
+                        {isAdd ? `+${adj.quantityChange}` : adj.quantityChange} packs
                       </Text>
                     </View>
                     <View style={styles.auditBottomRow}>

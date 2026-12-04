@@ -18,7 +18,8 @@ import {
   getNextPendingOrderAfterSave,
   getPendingDeliveryOrders,
 } from "@/utils/deliveryQueue";
-import { formatStockDate } from "@/utils/stock";
+import { cartonsToPacks } from "@/utils/packQuantity";
+import { codesMatch, formatStockDate } from "@/utils/stock";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router,
@@ -50,6 +51,7 @@ interface RowState {
   productCode: string;
   productName: string;
   orderedQty: number;
+  expectedPacks: number;
   receivedText: string;
   reason?: DeliveryShortageReason;
   absPolicyId?: string | null;
@@ -152,11 +154,17 @@ export default function DeliveryCheckScreen() {
         const existing = order.deliveryCheck?.items.find(
           (d) => d.productCode === item.productCode
         );
-        const initialQty = existing ? existing.receivedQty : item.quantity;
+        const packSize =
+          item.packSize ??
+          data.products.find((p) => codesMatch(p.code, item.productCode))?.packSize;
+        const expectedPacks =
+          existing?.expectedPacks ?? cartonsToPacks(item.quantity, packSize);
+        const initialQty = existing ? existing.receivedQty : expectedPacks;
         return {
           productCode: item.productCode,
           productName: item.productName,
           orderedQty: item.quantity,
+          expectedPacks,
           receivedText: String(initialQty),
           reason: existing?.reason,
           absPolicyId: item.absPolicyId,
@@ -166,7 +174,7 @@ export default function DeliveryCheckScreen() {
       })
     );
     formScrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [order]);
+  }, [order, data.products]);
 
   const handleExitScreen = () => {
     if (router.canGoBack()) {
@@ -198,7 +206,7 @@ export default function DeliveryCheckScreen() {
         if (row.productCode !== productCode) return row;
         const parsed = parseInt(cleaned, 10);
         const keepReason =
-          !isNaN(parsed) && parsed < row.orderedQty ? row.reason : undefined;
+          !isNaN(parsed) && parsed < row.expectedPacks ? row.reason : undefined;
         return { ...row, receivedText: cleaned, reason: keepReason };
       })
     );
@@ -212,7 +220,7 @@ export default function DeliveryCheckScreen() {
         if (row.productCode !== productCode) return row;
         return {
           ...row,
-          receivedText: String(row.orderedQty),
+          receivedText: String(row.expectedPacks),
           reason: undefined,
         };
       })
@@ -225,7 +233,7 @@ export default function DeliveryCheckScreen() {
     setRows((prev) =>
       prev.map((row) => ({
         ...row,
-        receivedText: String(row.orderedQty),
+        receivedText: String(row.expectedPacks),
         reason: undefined,
       }))
     );
@@ -280,7 +288,7 @@ export default function DeliveryCheckScreen() {
         setValidationError(`Invalid quantity for ${row.productName}`);
         return;
       }
-      if (received < row.orderedQty && !row.reason) {
+      if (received < row.expectedPacks && !row.reason) {
         setValidationError(`Please pick a reason for ${row.productName}`);
         confirmAction(
           "Reason Required",
@@ -294,12 +302,13 @@ export default function DeliveryCheckScreen() {
 
     const checkedItems: DeliveryCheckItem[] = rows.map((row) => {
       const receivedQty = parseInt(row.receivedText, 10);
-      const shortageQty = Math.max(0, row.orderedQty - receivedQty);
-      const excessQty = Math.max(0, receivedQty - row.orderedQty);
+      const shortageQty = Math.max(0, row.expectedPacks - receivedQty);
+      const excessQty = Math.max(0, receivedQty - row.expectedPacks);
       return {
         productCode: row.productCode,
         productName: row.productName,
         orderedQty: row.orderedQty,
+        expectedPacks: row.expectedPacks,
         receivedQty,
         shortageQty,
         excessQty,
@@ -308,7 +317,7 @@ export default function DeliveryCheckScreen() {
     });
 
     const hasChanges = checkedItems.some(
-      (i) => i.receivedQty !== i.orderedQty
+      (i) => i.receivedQty !== (i.expectedPacks ?? i.orderedQty)
     );
     const orderAmount = order.finalAmount ?? order.netTotal;
 
@@ -735,7 +744,9 @@ export default function DeliveryCheckScreen() {
         >
           <Text style={[styles.colHeaderName, { color: colors.mutedForeground }]}>Product</Text>
           <Text style={[styles.colHeaderOrdered, { color: colors.mutedForeground }]}>Ordered</Text>
-          <Text style={[styles.colHeaderReceived, { color: colors.mutedForeground }]}>Received</Text>
+          <Text style={[styles.colHeaderReceived, { color: colors.mutedForeground }]}>
+            Received (packs)
+          </Text>
           <Text style={[styles.colHeaderTick, { color: colors.mutedForeground }]}>Tick</Text>
         </View>
 
@@ -743,10 +754,11 @@ export default function DeliveryCheckScreen() {
         {rows.map((row) => {
           const parsedReceived = parseInt(row.receivedText, 10);
           const hasValidQty = row.receivedText.trim() !== "" && !isNaN(parsedReceived);
-          const isMatched = hasValidQty && parsedReceived === row.orderedQty;
-          const isShortage = hasValidQty && parsedReceived < row.orderedQty;
-          const isExcess = hasValidQty && parsedReceived > row.orderedQty;
-          const shortageQty = isShortage ? row.orderedQty - parsedReceived : 0;
+          const isMatched = hasValidQty && parsedReceived === row.expectedPacks;
+          const isShortage = hasValidQty && parsedReceived < row.expectedPacks;
+          const isExcess = hasValidQty && parsedReceived > row.expectedPacks;
+          const shortageQty = isShortage ? row.expectedPacks - parsedReceived : 0;
+          const excessQty = isExcess ? parsedReceived - row.expectedPacks : 0;
           const missingReason = isShortage && !row.reason;
 
           return (
@@ -770,6 +782,9 @@ export default function DeliveryCheckScreen() {
                 <View style={styles.colOrdered}>
                   <Text style={[styles.orderedVal, { color: colors.foreground }]}>
                     {row.orderedQty} {row.orderedQty === 1 ? "ctn" : "ctns"}
+                  </Text>
+                  <Text style={[styles.productCode, { color: colors.mutedForeground }]}>
+                    {row.expectedPacks} {row.expectedPacks === 1 ? "pack" : "packs"}
                   </Text>
                 </View>
 
@@ -811,7 +826,7 @@ export default function DeliveryCheckScreen() {
               {isShortage && (
                 <View style={[styles.shortageBox, { borderTopColor: colors.border }]}>
                   <Text style={[styles.shortageLabel, { color: colors.destructive }]}>
-                    Shortage: {shortageQty} {shortageQty === 1 ? "ctn" : "ctns"}
+                    Shortage: {shortageQty} {shortageQty === 1 ? "pack" : "packs"}
                   </Text>
                   <TouchableOpacity
                     onPress={() => setReasonPickerCode(row.productCode)}
@@ -850,8 +865,7 @@ export default function DeliveryCheckScreen() {
                   >
                     <Feather name="plus-circle" size={12} color="#b8860b" />
                     <Text style={styles.excessTagText}>
-                      Excess (+{parsedReceived - row.orderedQty}{" "}
-                      {parsedReceived - row.orderedQty === 1 ? "ctn" : "ctns"})
+                      Excess (+{excessQty} {excessQty === 1 ? "pack" : "packs"})
                     </Text>
                   </View>
                 </View>

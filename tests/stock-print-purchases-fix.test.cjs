@@ -67,11 +67,11 @@ function loadTsModule(relPath) {
   return compileAndLoad(path.join(ROOT, relPath));
 }
 
-test("1. Stock Management Active Stock table uses Qty header and digits only (no packs/ctn)", () => {
+test("1. Stock Management Active Stock table uses Qty (Packs) header and digits-only values (no ctn)", () => {
   const stockSrc = readFile("app/(tabs)/stock.tsx");
 
   assert.ok(/>\s*Product Name\s*</.test(stockSrc), "Stock table must show Product Name");
-  assert.ok(/>\s*Qty\s*</.test(stockSrc), "Stock table header must be Qty (not Quantity)");
+  assert.ok(/>\s*Qty \(Packs\)\s*</.test(stockSrc), "Stock table header must be Qty (Packs) (not Quantity)");
   assert.equal(/>\s*Quantity\s*</.test(stockSrc), false, "Stock table header must not say Quantity");
   assert.ok(/>\s*Expiry\s*</.test(stockSrc), "Stock table must show Expiry");
   assert.ok(/>\s*Batches?\s*</.test(stockSrc), "Grouped stock table must show Batches");
@@ -81,7 +81,6 @@ test("1. Stock Management Active Stock table uses Qty header and digits only (no
   assert.ok(tableStart !== -1 && auditStart !== -1);
   const tableBlock = stockSrc.slice(tableStart, auditStart);
 
-  assert.equal(/\bpacks\b/i.test(tableBlock), false, "Active Stock table must not contain 'packs'");
   assert.equal(/\bctns?\b/i.test(tableBlock), false, "Active Stock table must not contain 'ctn'/'ctns'");
   assert.ok(tableBlock.includes("horizontal"), "Active Stock table must wrap columns in horizontal ScrollView");
   assert.ok(stockSrc.includes("minWidth: 180") && stockSrc.includes("minWidth: 70"), "Stock table must keep minimum Product Name & Qty widths");
@@ -89,10 +88,13 @@ test("1. Stock Management Active Stock table uses Qty header and digits only (no
   assert.ok(stockSrc.includes("paddingHorizontal: 16"), "Stock table cells must use 16px horizontal padding");
 });
 
-test("2. Print Active Stock A4 HTML report renders white A4 layout, digits-only Qty, and Total items footer", () => {
+test("2. Print Active Stock A4 HTML report renders white A4 layout, Qty (Packs) header, and Total items footer", () => {
   const stockSrc = readFile("app/(tabs)/stock.tsx");
   assert.ok(stockSrc.includes("Print Active Stock"), "Active Stock screen must show Print Active Stock button");
-  assert.ok(stockSrc.includes("exportActiveStockA4Pdf"), "Active Stock screen must trigger A4 export helper");
+  assert.ok(
+    stockSrc.includes("exportCompactStockA4Pdf") || stockSrc.includes("exportActiveStockA4Pdf"),
+    "Active Stock screen must trigger A4 export helper"
+  );
 
   const pdfMod = loadTsModule("utils/activeStockPdf.ts");
   const html = pdfMod.buildActiveStockReportHtml(
@@ -117,11 +119,11 @@ test("2. Print Active Stock A4 HTML report renders white A4 layout, digits-only 
   assert.ok(html.includes("size: A4"), "HTML must configure A4 page size");
   assert.ok(html.includes("Active Stock Report"), "HTML must include report title");
   assert.ok(html.includes("<th>Product Name</th>"));
-  assert.ok(html.includes('<th class="num">Qty</th>'));
+  assert.ok(html.includes('<th class="num">Qty (Packs)</th>'));
   assert.ok(html.includes("<th>Expiry</th>"));
   assert.ok(html.includes("<th>Batch</th>"));
   assert.ok(html.includes(">120<"), "Qty must be digit only");
-  assert.equal(/\bpacks\b/i.test(html), false, "A4 print must not contain 'packs'");
+  assert.equal(/\bctns?\b/i.test(html), false, "A4 print must not contain 'ctn'/'ctns'");
   assert.ok(html.includes("Total items: 2"), "Footer must include Total items count");
   assert.ok(html.includes("#ffffff") && html.includes("#111111"), "Print styles must be black text on white");
 });

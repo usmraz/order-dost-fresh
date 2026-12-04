@@ -159,7 +159,7 @@ export function buildActiveStockReportHtml(
     <thead>
       <tr>
         <th>Product Name</th>
-        <th class="num">Qty</th>
+        <th class="num">Qty (Packs)</th>
         <th>Expiry</th>
         <th>Batch</th>
       </tr>
@@ -214,7 +214,7 @@ function buildTwoColumnPages(
     const left = pageRows.slice(0, rowsPerColumn);
     const right = pageRows.slice(rowsPerColumn);
     const table = (items: ProductStockPrintRow[]) => `<table>
-      <thead><tr><th>Product name</th><th class="num">Qty</th><th>Expiry</th></tr></thead>
+      <thead><tr><th>Product name</th><th class="num">Qty (Packs)</th><th>Expiry</th></tr></thead>
       <tbody>${items.map((r) => `<tr><td>${escapeHtml(r.productName)}</td><td class="num">${Math.round(r.qty)}</td><td>${escapeHtml(r.expiryLabel)}</td></tr>`).join("")}</tbody>
     </table>`;
     pages.push(`<section class="page ${page < pageCount - 1 ? "page-break" : ""}">
@@ -256,7 +256,7 @@ export function buildDetailedStockReportHtml(
     th:first-child{width:42%}th:nth-child(2){width:14%}th:nth-child(3){width:24%}th:nth-child(4){width:20%}
     .num{text-align:right;font-variant-numeric:tabular-nums}.product{font-weight:bold;background:#f6f6f6}.batch td:first-child{padding-left:18px;font-weight:normal}
   </style></head><body><header><h1>Stock with Batch Report</h1><strong>Date: ${escapeHtml(dateLabel)}</strong></header>
-  <table><thead><tr><th>Product name</th><th>Qty</th><th>Expiry</th><th>Batch no.</th></tr></thead><tbody>${body}</tbody></table></body></html>`;
+  <table><thead><tr><th>Product name</th><th>Qty (Packs)</th><th>Expiry</th><th>Batch no.</th></tr></thead><tbody>${body}</tbody></table></body></html>`;
 }
 
 export async function exportCompactStockA4Pdf(rows: ProductStockPrintRow[], generatedAt: Date = new Date()): Promise<void> {

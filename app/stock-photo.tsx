@@ -350,7 +350,7 @@ export default function PhotoStockSheetScreen() {
 
     confirmAction(
       "Confirm Photo Stock Update",
-      `Update stock from Photo Sheet for ${targetSummary} (${totalNewQty} total)?`,
+      `Update stock from Photo Sheet for ${targetSummary} (${totalNewQty} packs total)?`,
       () => {
         const codes = changedRows.map((c) => c.row.productCode);
         const totalOldQty = changedRows.reduce(
@@ -376,10 +376,10 @@ export default function PhotoStockSheetScreen() {
 
         recordActivity({
           action: "Update Stock",
-          amountText: `${totalNewQty} qty`,
+          amountText: `${totalNewQty} packs`,
           targetLabel: targetSummary,
-          previousValue: `${totalOldQty} in stock`,
-          newValue: `${totalNewQty} in stock`,
+          previousValue: `${totalOldQty} packs in stock`,
+          newValue: `${totalNewQty} packs in stock`,
           revertPayload,
         });
 
@@ -399,7 +399,7 @@ export default function PhotoStockSheetScreen() {
         title={step === "capture" ? "Photo Stock Sheet" : "Review Stock Sheet"}
         subtitle={
           step === "capture"
-            ? "B&W Format: PRODUCT NAME | QTY IN HAND (4 boxes)"
+            ? "B&W Format: PRODUCT NAME | QTY IN HAND (PACKS)"
             : `${changedRows.length} changes · ${needsCheckCount} needs check`
         }
         showBack
@@ -430,7 +430,7 @@ export default function PhotoStockSheetScreen() {
               Download Set-Format Sheet
             </Text>
             <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
-              Black &amp; White adaptive sheet · Columns: PRODUCT NAME | QTY IN HAND (4 boxes, 7mm × 7mm, no CODE). Includes {sheetProductsCount}{" "}
+              Black &amp; White adaptive sheet · Columns: PRODUCT NAME | QTY IN HAND (PACKS) (4 boxes, 7mm × 7mm, no CODE). Includes {sheetProductsCount}{" "}
               {includeZeroStock ? "total" : "in-stock"} products + 5 blank rows.
             </Text>
             <View
@@ -784,7 +784,7 @@ export default function PhotoStockSheetScreen() {
 
                   <View style={styles.sheetQtyCol}>
                     <Text style={[styles.sheetQtyLabel, { color: colors.mutedForeground }]}>
-                      Sheet QTY
+                      Sheet (packs)
                     </Text>
                     <TextInput
                       value={row.qtyText}
@@ -833,12 +833,12 @@ export default function PhotoStockSheetScreen() {
                     </View>
                   ) : isEmpty ? (
                     <Text style={[styles.metricLine, { color: colors.mutedForeground }]}>
-                      App Stock: {appStock} → Sheet QTY: Blank (No Change)
+                      App Stock: {appStock} packs → Sheet QTY: Blank (No Change)
                     </Text>
                   ) : preview ? (
                     <>
                       <Text style={[styles.metricLine, { color: colors.foreground }]}>
-                        App {appStock} → Sheet {sheetQty} |{" "}
+                        App {appStock} packs → Sheet {sheetQty} packs |{" "}
                         <Text
                           style={{
                             color:

@@ -124,6 +124,7 @@ export interface DeliveryCheckItem {
   productCode: string;
   productName: string;
   orderedQty: number;
+  expectedPacks?: number;
   receivedQty: number;
   shortageQty: number;
   excessQty: number;
@@ -230,11 +231,23 @@ export function formatDeliveryDiscrepancyText(items: DeliveryCheckItem[]): strin
     const hasShort = i.shortageQty > 0;
     const hasExtra = i.excessQty > 0;
     if (hasShort && hasExtra) {
-      lines.push(`${i.productName} - ${i.shortageQty} ctn Short, ${i.excessQty} ctn Extra`);
+      lines.push(
+        `${i.productName} - ${i.shortageQty} ${
+          i.shortageQty === 1 ? "pack" : "packs"
+        } Short, ${i.excessQty} ${i.excessQty === 1 ? "pack" : "packs"} Extra`
+      );
     } else if (hasShort) {
-      lines.push(`${i.productName} - ${i.shortageQty} ctn Short`);
+      lines.push(
+        `${i.productName} - ${i.shortageQty} ${
+          i.shortageQty === 1 ? "pack" : "packs"
+        } Short`
+      );
     } else if (hasExtra) {
-      lines.push(`${i.productName} - ${i.excessQty} ctn Extra`);
+      lines.push(
+        `${i.productName} - ${i.excessQty} ${
+          i.excessQty === 1 ? "pack" : "packs"
+        } Extra`
+      );
     }
   }
   return lines.length > 0 ? lines.join("\n") : "All delivered OK";

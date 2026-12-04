@@ -127,15 +127,14 @@ test("1. Pack conversion example: 1 Carton = 12 Packs, 5 Cartons -> 60 Packs in 
   assert.equal(report.grandTotalQty, 60, "Grand Total Qty must equal 60 Packs without double-converting");
 });
 
-test("2. Stock Management table converts Qty display from Cartons to Packs (digit only) without changing stored batches", () => {
+test("2. Stock Management table displays Qty (Packs) directly without double-converting stored pack batches", () => {
   const stockSrc = readFile("app/(tabs)/stock.tsx");
-  assert.ok(stockSrc.includes("cartonsToPacks"), "Stock table must use cartonsToPacks display conversion");
-  assert.ok(/>\s*Qty\s*</.test(stockSrc), "Stock table heading must remain 'Qty'");
+  assert.equal(stockSrc.includes("cartonsToPacks"), false, "Stock table must not double-convert stored pack batches");
+  assert.ok(/>\s*Qty \(Packs\)\s*</.test(stockSrc), "Stock table heading must identify 'Qty (Packs)'");
 
   const tableStart = stockSrc.indexOf("/* Batches List (4-Column Report Table) */");
   const auditStart = stockSrc.indexOf("/* Audit Log Tab */");
   const tableBlock = stockSrc.slice(tableStart, auditStart);
-  assert.equal(/\bpacks\b/i.test(tableBlock), false, "Stock table must not show word 'packs'");
   assert.equal(/\bcartons?\b/i.test(tableBlock), false, "Stock table must not show word 'carton'");
   assert.equal(/\bctns?\b/i.test(tableBlock), false, "Stock table must not show word 'ctn'");
 });

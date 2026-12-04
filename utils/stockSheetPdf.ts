@@ -48,7 +48,7 @@ function buildTableHtml(rows: SheetRowItem[]): string {
     <thead>
       <tr>
         <th class="name-head">PRODUCT NAME</th>
-        <th class="qty-head">QTY IN HAND</th>
+        <th class="qty-head">QTY IN HAND (PACKS)</th>
       </tr>
     </thead>
     <tbody>
@@ -76,7 +76,7 @@ function buildFooterHtml(includeSignOff: boolean): string {
     : "";
 
   return `<div class="footer">
-    <div class="instruction">Write only QTY IN HAND. Leave blank if no change.</div>
+    <div class="instruction">Write only QTY IN HAND (in packs). Leave blank if no change.</div>
     ${signOffHtml}
   </div>`;
 }

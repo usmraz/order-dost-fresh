@@ -633,9 +633,22 @@ export default function OrderDetailScreen() {
                     {dItem.productName}
                   </Text>
                   <Text style={[styles.deliveryItemMeta, { color: colors.mutedForeground }]}>
-                    Ordered: {dItem.orderedQty} vs Received: {dItem.receivedQty}
-                    {dItem.shortageQty > 0 ? ` · Shortage: ${dItem.shortageQty}` : ""}
-                    {dItem.excessQty > 0 ? ` · Excess: +${dItem.excessQty}` : ""}
+                    Ordered: {dItem.orderedQty} {dItem.orderedQty === 1 ? "ctn" : "ctns"}
+                    {typeof dItem.expectedPacks === "number"
+                      ? ` (${dItem.expectedPacks} ${dItem.expectedPacks === 1 ? "pack" : "packs"})`
+                      : ""}{" "}
+                    vs Received: {dItem.receivedQty}{" "}
+                    {dItem.receivedQty === 1 ? "pack" : "packs"}
+                    {dItem.shortageQty > 0
+                      ? ` · Shortage: ${dItem.shortageQty} ${
+                          dItem.shortageQty === 1 ? "pack" : "packs"
+                        }`
+                      : ""}
+                    {dItem.excessQty > 0
+                      ? ` · Excess: +${dItem.excessQty} ${
+                          dItem.excessQty === 1 ? "pack" : "packs"
+                        }`
+                      : ""}
                   </Text>
                   {dItem.shortageQty > 0 && dItem.reason && (
                     <Text style={[styles.deliveryItemReason, { color: colors.destructive }]}>
