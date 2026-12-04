@@ -239,7 +239,7 @@ export function buildCompactStockReportHtml(
   generatedAt: Date = new Date()
 ): string {
   const normalized = rows.map((r) => ({ ...r, expiryLabel: r.expiryLabel || "Not Entered" }));
-  const html = buildTwoColumnPages(normalized, "Active Stock Report", false);
+  const html = buildTwoColumnPages(normalized, "Active Stock Report");
   return html.replace(/Date: [^<]*/, `Date: ${escapeHtml(formatStockDate(`${generatedAt.getFullYear()}-${String(generatedAt.getMonth()+1).padStart(2,"0")}-${String(generatedAt.getDate()).padStart(2,"0")}`))}`);
 }
 
