@@ -74,7 +74,7 @@ test("1. Stock Management Active Stock table uses Qty header and digits only (no
   assert.ok(/>\s*Qty\s*</.test(stockSrc), "Stock table header must be Qty (not Quantity)");
   assert.equal(/>\s*Quantity\s*</.test(stockSrc), false, "Stock table header must not say Quantity");
   assert.ok(/>\s*Expiry\s*</.test(stockSrc), "Stock table must show Expiry");
-  assert.ok(/>\s*Batch\s*</.test(stockSrc), "Stock table must show Batch");
+  assert.ok(/>\s*Batches?\s*</.test(stockSrc), "Grouped stock table must show Batches");
 
   const tableStart = stockSrc.indexOf("/* Batches List (4-Column Report Table) */");
   const auditStart = stockSrc.indexOf("/* Audit Log Tab */");
