@@ -204,7 +204,6 @@ export interface DetailedStockPrintRow {
 function buildTwoColumnPages(
   rows: ProductStockPrintRow[],
   title: string,
-  includeBatch: boolean
 ): string {
   const rowsPerColumn = 24;
   const rowsPerPage = rowsPerColumn * 2;
@@ -249,7 +248,7 @@ export function buildDetailedStockReportHtml(
   generatedAt: Date = new Date()
 ): string {
   const dateLabel = formatStockDate(`${generatedAt.getFullYear()}-${String(generatedAt.getMonth()+1).padStart(2,"0")}-${String(generatedAt.getDate()).padStart(2,"0")}`);
-  const body = rows.map((product) => `<tr class="product"><td>${escapeHtml(product.productName)}</td><td class="num">${Math.round(product.totalQty)}</td><td></td><td></td></tr>${product.batches.map((batch) => `<tr class="batch"><td>↳ ${escapeHtml(batch.batchNo)}</td><td class="num">${Math.round(batch.qty)}</td><td>${escapeHtml(batch.expiryLabel)}</td><td>${escapeHtml(batch.batchNo)}</td></tr>`).join("")}`).join("");
+  const body = rows.map((product) => `<tr class="product"><td>${escapeHtml(product.productName)}</td><td class="num">${Math.round(product.totalQty)}</td><td></td><td></td></tr>${product.batches.map((batch) => `<tr class="batch"><td></td><td class="num">${Math.round(batch.qty)}</td><td>${escapeHtml(batch.expiryLabel)}</td><td>${escapeHtml(batch.batchNo)}</td></tr>`).join("")}`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"/><style>
     @page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;font-size:10px}
     header{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:12px}h1{font-size:18px;margin:0}
