@@ -8,7 +8,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { buildScopedStockSnapshot } from "@/utils/activityLog";
 import { SortToggleButton } from "@/components/SortToggleButton";
 import { Text, TextInput } from "@/components/ScaledText";
-import { exportActiveStockA4Pdf } from "@/utils/activeStockPdf";
+import { exportCompactStockA4Pdf, exportDetailedStockA4Pdf } from "@/utils/activeStockPdf";
 import { confirmAction } from "@/utils/confirm";
 import { cartonsToPacks } from "@/utils/packQuantity";
 import {
@@ -244,34 +244,47 @@ export default function StockScreen() {
 
   const handlePrintActiveStock = async () => {
     if (printingStock) return;
-    const rowsForPrint = stockTableRows
-      .filter(({ batch }) => batch.quantityRemaining > 0)
-      .map(({ batch, displayName, displayQtyPacks }) => ({
-        productName: displayName,
-        qty: displayQtyPacks,
-        expiryLabel: batch.expiryDate ? formatStockDate(batch.expiryDate) : "Not Entered",
-        batchNo: batch.batchNo,
-      }));
+    const rowsForPrint = groupedStockRows.map((group) => ({
+      productName: group.displayName,
+      qty: group.totalQtyPacks,
+      expiryLabel: group.latestExpiry ? formatStockDate(group.latestExpiry) : "Not Entered",
+    }));
     if (rowsForPrint.length === 0) {
-      confirmAction(
-        "Active Stock Empty",
-        "There are no active stock items to print.",
-        () => {},
-        "OK"
-      );
+      confirmAction("Active Stock Empty", "There are no active stock items to print.", () => {}, "OK");
       return;
     }
     try {
       setPrintingStock(true);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await exportActiveStockA4Pdf(rowsForPrint, new Date());
+      await exportCompactStockA4Pdf(rowsForPrint, new Date());
     } catch {
-      confirmAction(
-        "Print Failed",
-        "Could not generate the Active Stock A4 PDF. Please try again.",
-        () => {},
-        "OK"
-      );
+      confirmAction("Print Failed", "Could not generate the compact Active Stock PDF. Please try again.", () => {}, "OK");
+    } finally {
+      setPrintingStock(false);
+    }
+  };
+
+  const handlePrintDetailedStock = async () => {
+    if (printingStock) return;
+    const rowsForPrint = groupedStockRows.map((group) => ({
+      productName: group.displayName,
+      totalQty: group.totalQtyPacks,
+      batches: group.batches.map(({ batch, displayQtyPacks }) => ({
+        batchNo: batch.batchNo,
+        qty: displayQtyPacks,
+        expiryLabel: batch.expiryDate ? formatStockDate(batch.expiryDate) : "Not Entered",
+      })),
+    }));
+    if (rowsForPrint.length === 0) {
+      confirmAction("Active Stock Empty", "There are no active stock items to print.", () => {}, "OK");
+      return;
+    }
+    try {
+      setPrintingStock(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      await exportDetailedStockA4Pdf(rowsForPrint, new Date());
+    } catch {
+      confirmAction("Print Failed", "Could not generate the Stock with Batch PDF. Please try again.", () => {}, "OK");
     } finally {
       setPrintingStock(false);
     }
@@ -464,23 +477,27 @@ export default function StockScreen() {
           return (
             <View style={{ gap: 10 }}>
               {selectedTab === "active" && (
-                <Pressable
-                  onPress={handlePrintActiveStock}
-                  disabled={printingStock}
-                  style={({ pressed }) => [
-                    getPrimaryCtaStyle(pressed, 50),
-                    { opacity: printingStock ? 0.7 : 1 },
-                  ]}
-                >
-                  {printingStock ? (
-                    <ActivityIndicator size="small" color="#141B2D" />
-                  ) : (
-                    <Feather name="printer" size={16} color="#141B2D" />
-                  )}
-                  <Text style={styles.printBtnText}>
-                    {printingStock ? "Preparing A4 PDF..." : "Print Active Stock"}
-                  </Text>
-                </Pressable>
+                <>
+                  <Pressable
+                    onPress={handlePrintActiveStock}
+                    disabled={printingStock}
+                    style={({ pressed }) => [getPrimaryCtaStyle(pressed, 50), { opacity: printingStock ? 0.7 : 1 }]}
+                  >
+                    {printingStock ? <ActivityIndicator size="small" color="#141B2D" /> : <Feather name="printer" size={16} color="#141B2D" />}
+                    <Text style={styles.printBtnText}>{printingStock ? "Preparing A4 PDF..." : "Print Active Stock"}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handlePrintDetailedStock}
+                    disabled={printingStock}
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      { minHeight: 46, backgroundColor: colors.pillBg, borderColor: colors.divider, opacity: printingStock ? 0.7 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
+                    ]}
+                  >
+                    <Feather name="file-text" size={15} color={colors.pillText} />
+                    <Text style={[styles.actionBtnText, { color: colors.pillText }]}>Print Stock with Batch</Text>
+                  </Pressable>
+                </>
               )}
 
               <View style={[getCardStyle(isDark, 0), styles.tableCard]}>
