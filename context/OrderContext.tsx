@@ -302,9 +302,9 @@ export function getItemRateSplit(
       if (effective) absRate = effective.rate;
     }
   }
-  const baseRate = baseCategoryRate + (item.additionalDiscount ?? 0);
-  return { baseRate, absRate, totalRate: baseRate + absRate };
-}
+    const taxableExtra = item.product.taxType === "Taxable" ? 1.6 : 0;
+  const baseRate = baseCategoryRate + (item.additionalDiscount ?? 0) + taxableExtra;
+  return { baseRate, absRate, totalRate: baseRate + absRate };}
 
 export function getItemDiscountRate(
   item: OrderItem,
@@ -343,7 +343,10 @@ export function calculateItemTotal(
   ) => { rate: number; policyName: string; policyId?: string } | null,
   taxRatesOverride?: Partial<TaxRatesInput>
 ): ItemTotalBreakdown {
-  const grossValue = item.product.pricePerPack * (Number(item.product.packSize) || 1) * item.quantity;
+  const isTaxable = item.product.taxType === "Taxable";
+const changeFactor = isTaxable ? 1 + 0.18 - 0.016 : 1; // 1.164 if Taxable
+const priceIfST = item.product.pricePerPack / changeFactor;
+const grossValue = priceIfST * (Number(item.product.packSize) || 1) * item.quantity;
   const { baseRate, absRate, totalRate: discountRate } = getItemRateSplit(
     item,
     state,

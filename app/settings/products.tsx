@@ -1,18 +1,19 @@
 import { CategoryBadge } from "@/components/CategoryBadge";
 import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
 import { PriceListUpdateModal } from "@/components/PriceListUpdateModal";
+import { Text, TextInput } from "@/components/ScaledText";
 import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
 import { CATEGORIES, Category, Product } from "@/constants/defaultData";
 import { useAppData } from "@/context/AppDataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
-import { getProductTaxType, TaxType } from "@/utils/taxRates";
 import {
   base64ToUint8Array,
   comparePdfWithProducts,
   parsePriceListPdfBytes,
   PriceListComparison,
 } from "@/utils/priceListPdf";
+import { getProductTaxType, TaxType } from "@/utils/taxRates";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
@@ -30,7 +31,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Text, TextInput } from "@/components/ScaledText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type StatusFilter = "all" | "active" | "archived";
@@ -1187,6 +1187,11 @@ export default function ProductManagerScreen() {
                   placeholderTextColor={colors.mutedForeground}
                   keyboardType="numeric"
                 />
+                {form.taxType === "Taxable" && form.pricePerPack > 0 && (
+  <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
+    Price if S.T: {(form.pricePerPack / 1.164).toFixed(2)}
+  </Text>
+)}
               </View>
             </View>
 
