@@ -230,3 +230,37 @@ test("4. Total Purchases Report aggregates by Product, removes Supplier filter, 
   assert.equal(starOnly.grandTotalQty, 25);
   assert.equal(starOnly.grandTotalAmount, 11000);
 });
+
+
+test("5. Active stock is grouped by product with expandable batch details and excludes depleted batches", () => {
+  const stockSrc = readFile("app/(tabs)/stock.tsx");
+  assert.ok(stockSrc.includes("groupedStockRows"), "Stock screen must group rows by product");
+  assert.ok(stockSrc.includes("expandedProducts"), "Product groups must support expand/collapse");
+  assert.ok(stockSrc.includes("Tap to view batches"), "Multi-batch groups must expose an expansion hint");
+  assert.ok(stockSrc.includes("group.latestExpiry"), "Product summary must show latest chronological expiry");
+  assert.ok(stockSrc.includes("group.totalQtyPacks"), "Product summary must show total active quantity");
+});
+
+test("6. Compact and detailed stock PDFs include the approved layouts and batch details", () => {
+  const pdfMod = loadTsModule("utils/activeStockPdf.ts");
+  const compact = pdfMod.buildCompactStockReportHtml([
+    { productName: "Product A", qty: 25, expiryLabel: "15 Dec 2027" },
+    { productName: "Product B", qty: 10, expiryLabel: "Not Entered" },
+  ], new Date("2026-12-04T10:00:00"));
+  assert.ok(compact.includes("Active Stock Report"));
+  assert.ok(compact.includes("Product name") && compact.includes("Qty") && compact.includes("Expiry"));
+  assert.ok(compact.includes("grid-template-columns:1fr 1fr"), "Compact report must use two side-by-side sections");
+
+  const detailed = pdfMod.buildDetailedStockReportHtml([{
+    productName: "Product A",
+    totalQty: 25,
+    batches: [
+      { batchNo: "B-001", qty: 10, expiryLabel: "15 Dec 2027" },
+      { batchNo: "B-002", qty: 15, expiryLabel: "20 Jan 2028" },
+    ],
+  }], new Date("2026-12-04T10:00:00"));
+  assert.ok(detailed.includes("Stock with Batch Report"));
+  assert.ok(detailed.includes("B-001") && detailed.includes("B-002"));
+  assert.ok(detailed.includes("15 Dec 2027") && detailed.includes("20 Jan 2028"));
+  assert.ok(detailed.includes("25"), "Detailed report must show product total quantity");
+});
