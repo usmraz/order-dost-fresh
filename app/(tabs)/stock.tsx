@@ -71,6 +71,7 @@ export default function StockScreen() {
   const [editExpiryDate, setEditExpiryDate] = useState<string | null>(null);
   const [expiryCalendarVisible, setExpiryCalendarVisible] = useState(false);
   const [printingStock, setPrintingStock] = useState(false);
+  const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
 
   const productNameByCode = useMemo(() => {
     const map = new Map<string, string>();
@@ -145,6 +146,38 @@ export default function StockScreen() {
     stockSortBy,
     stockSortDir,
   ]);
+
+  const groupedStockRows = useMemo(() => {
+    const groups = new Map<string, {
+      key: string;
+      displayName: string;
+      productCode: string;
+      batches: typeof stockTableRows;
+      totalQtyPacks: number;
+      latestExpiry: string | null;
+    }>();
+    for (const row of stockTableRows) {
+      const key = normalizeStockCode(row.batch.productCode) || row.batch.productCode;
+      const existing = groups.get(key);
+      if (existing) {
+        existing.batches.push(row);
+        existing.totalQtyPacks += row.displayQtyPacks;
+        if (row.batch.expiryDate && (!existing.latestExpiry || row.batch.expiryDate > existing.latestExpiry)) {
+          existing.latestExpiry = row.batch.expiryDate;
+        }
+      } else {
+        groups.set(key, {
+          key,
+          displayName: row.displayName,
+          productCode: row.batch.productCode,
+          batches: [row],
+          totalQtyPacks: row.displayQtyPacks,
+          latestExpiry: row.batch.expiryDate,
+        });
+      }
+    }
+    return Array.from(groups.values());
+  }, [stockTableRows]);
 
   const filteredAdjustments = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -542,92 +575,94 @@ export default function StockScreen() {
                           </Text>
                         </View>
                         <View style={styles.colBatch}>
-                          <Text
-                            style={[
-                              styles.thText,
-                              styles.centerAlign,
-                              { color: headerTextColor },
-                            ]}
-                          >
-                            Batch
+                          <Text style={[styles.thText, styles.centerAlign, { color: headerTextColor }]}>
+                            Batches
                           </Text>
                         </View>
                       </View>
 
-                      {stockTableRows.map(({ batch, displayName, displayQtyPacks }, idx) => {
-                        const isDepleted = batch.quantityRemaining <= 0;
-                        const expiryInfo = getExpiryStatusInfo(batch.expiryDate);
-                        const isLast = idx === stockTableRows.length - 1;
+                      {groupedStockRows.map((group, idx) => {
+                        const isExpanded = !!expandedProducts[group.key];
+                        const latestExpiryLabel = group.latestExpiry
+                          ? formatStockDate(group.latestExpiry)
+                          : "Not Entered";
+                        const summaryLabel = group.batches.length === 1
+                          ? group.batches[0].batch.batchNo
+                          : `${group.batches.length} batches`;
                         return (
-                          <TouchableOpacity
-                            key={batch.id}
-                            onPress={() => handleOpenEditExpiry(batch)}
-                            style={[
-                              styles.tableDataRow,
-                              !isLast && {
-                                borderBottomWidth: 1,
-                                borderBottomColor: colors.divider,
-                              },
-                              idx % 2 === 1 && {
-                                backgroundColor: isDark
-                                  ? "rgba(255,255,255,0.02)"
-                                  : "rgba(255,241,229,0.35)",
-                              },
-                              isDepleted && { opacity: 0.6 },
-                            ]}
-                            activeOpacity={0.75}
-                          >
-                            <View style={styles.colProductName}>
-                              <Text
-                                style={[styles.tdProductText, { color: colors.foreground }]}
-                              >
-                                {displayName}
-                              </Text>
-                            </View>
-                            <View style={styles.colQty}>
-                              <Text
-                                style={[
-                                  styles.tdQtyText,
-                                  styles.centerAlign,
-                                  {
-                                    color: isDepleted
-                                      ? colors.mutedForeground
-                                      : colors.success,
-                                  },
-                                ]}
-                              >
-                                {displayQtyPacks}
-                              </Text>
-                            </View>
-                            <View style={styles.colExpiry}>
-                              <Text
-                                style={[
-                                  styles.tdCellText,
-                                  styles.centerAlign,
-                                  {
-                                    color: batch.expiryDate
-                                      ? expiryInfo.color
-                                      : colors.mutedForeground,
-                                  },
-                                ]}
-                              >
-                                {batch.expiryDate
-                                  ? formatStockDate(batch.expiryDate)
-                                  : "Not Entered"}
-                              </Text>
-                            </View>
-                            <View style={styles.colBatch}>
-                              <Text
-                                style={[
-                                  styles.tdBatchText,
-                                  styles.centerAlign,
-                                  { color: colors.primaryText },
-                                ]}
-                              >
-                                {batch.batchNo}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
+                          <View key={group.key}>
+                            <TouchableOpacity
+                              onPress={() => {
+                                if (group.batches.length === 1) {
+                                  handleOpenEditExpiry(group.batches[0].batch);
+                                  return;
+                                }
+                                setExpandedProducts((current) => ({
+                                  ...current,
+                                  [group.key]: !current[group.key],
+                                }));
+                              }}
+                              style={[
+                                styles.tableDataRow,
+                                { borderBottomWidth: 1, borderBottomColor: colors.divider },
+                                idx % 2 === 1 && { backgroundColor: isDark ? "rgba(255,255,255,0.02)" : "rgba(255,241,229,0.35)" },
+                              ]}
+                              activeOpacity={0.75}
+                            >
+                              <View style={styles.colProductName}>
+                                <Text style={[styles.tdProductText, { color: colors.foreground }]}>{group.displayName}</Text>
+                                {group.batches.length > 1 && (
+                                  <Text style={{ color: colors.mutedForeground, fontSize: 10, marginTop: 2 }}>
+                                    {isExpanded ? "Tap to collapse" : "Tap to view batches"}
+                                  </Text>
+                                )}
+                              </View>
+                              <View style={styles.colQty}>
+                                <Text style={[styles.tdQtyText, styles.centerAlign, { color: colors.success }]}>
+                                  {group.totalQtyPacks}
+                                </Text>
+                              </View>
+                              <View style={styles.colExpiry}>
+                                <Text style={[styles.tdCellText, styles.centerAlign, { color: group.latestExpiry ? getExpiryStatusInfo(group.latestExpiry).color : colors.mutedForeground }]}>
+                                  {latestExpiryLabel}
+                                </Text>
+                              </View>
+                              <View style={styles.colBatch}>
+                                <Text style={[styles.tdBatchText, styles.centerAlign, { color: colors.primaryText }]}>
+                                  {summaryLabel}
+                                </Text>
+                                {group.batches.length > 1 && (
+                                  <Feather name={isExpanded ? "chevron-up" : "chevron-down"} size={13} color={colors.mutedForeground} />
+                                )}
+                              </View>
+                            </TouchableOpacity>
+                            {isExpanded && group.batches.map(({ batch, displayQtyPacks }) => {
+                              const expiryInfo = getExpiryStatusInfo(batch.expiryDate);
+                              return (
+                                <TouchableOpacity
+                                  key={batch.id}
+                                  onPress={() => handleOpenEditExpiry(batch)}
+                                  style={[styles.tableDataRow, { backgroundColor: isDark ? "rgba(255,255,255,0.035)" : "#FFF9F3", borderBottomWidth: 1, borderBottomColor: colors.divider, paddingLeft: 14 }]}
+                                  activeOpacity={0.75}
+                                >
+                                  <View style={styles.colProductName}>
+                                    <Text style={[styles.tdProductText, { color: colors.foreground, fontSize: 11 }]}>{batch.batchNo}</Text>
+                                  </View>
+                                  <View style={styles.colQty}>
+                                    <Text style={[styles.tdQtyText, styles.centerAlign, { color: colors.success }]}>{displayQtyPacks}</Text>
+                                  </View>
+                                  <View style={styles.colExpiry}>
+                                    <Text style={[styles.tdCellText, styles.centerAlign, { color: batch.expiryDate ? expiryInfo.color : colors.mutedForeground }]}>
+                                      {batch.expiryDate ? formatStockDate(batch.expiryDate) : "Not Entered"}
+                                    </Text>
+                                  </View>
+                                  <View style={styles.colBatch}>
+                                    <Text style={[styles.tdBatchText, styles.centerAlign, { color: colors.primaryText }]}>{batch.batchNo}</Text>
+                                  </View>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
                         );
                       })}
                     </View>
