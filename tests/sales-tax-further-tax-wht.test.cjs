@@ -276,19 +276,32 @@ test("Test 3: Changing tax rates applies to new orders only and leaves old archi
   assert.equal(stReport.totalFinal, 10050);
 });
 
-test("Test 4: SMS generation preserves existing item format and appends ST, FT & WHT lines", () => {
+test("Test 4: SMS reverts to original product codes + qty format with zero tax lines and non-wrapping horizontal box", () => {
   const orderMod = loadTsModule("context/OrderContext.tsx");
-  const categoryDiscounts = { Star: { Cash: 0, BG: 0, Credit: 0 } };
-  const state = {
+  const smsSrc = readFile("app/(tabs)/sms.tsx");
+
+  const cashState = {
     items: [
       {
         product: {
-          code: "23814",
+          code: "94954",
           name: "NAYA ZINC PLUS",
           category: "Star",
           packSize: "1",
           pricePerPack: 37803.57,
           taxType: "Taxable",
+        },
+        quantity: 25,
+        absPolicyId: null,
+      },
+      {
+        product: {
+          code: "91067",
+          name: "VIRTAKO",
+          category: "Core",
+          packSize: "1",
+          pricePerPack: 32299.5,
+          taxType: "Exempt",
         },
         quantity: 1,
         absPolicyId: null,
@@ -304,19 +317,43 @@ test("Test 4: SMS generation preserves existing item format and appends ST, FT &
     activeDraftId: null,
   };
 
-  const groups = orderMod.generateSMSGroups(
-    state,
+  const cashGroups = orderMod.generateSMSGroups(
+    cashState,
     [],
     () => [],
-    () => null,
-    { categoryDiscounts, salesTaxRate: 18, furtherTaxRate: 4 }
+    () => null
   );
+  assert.equal(cashGroups.length, 1);
+  assert.equal(cashGroups[0].smsText, "94954 25,91067 1");
+  assert.equal(/Sales Tax|Further Tax|WHT/i.test(cashGroups[0].smsText), false);
 
-  assert.equal(groups.length, 1);
-  assert.ok(groups[0].smsText.startsWith("23814 1\n"));
-  assert.ok(groups[0].smsText.includes("Sales Tax: Rs 6,804.64"));
-  assert.ok(groups[0].smsText.includes("Further Tax: Rs 1,512.14"));
-  assert.ok(groups[0].smsText.includes("WHT: Rs 230.6"));
+  const bgGroups = orderMod.generateSMSGroups(
+    { ...cashState, paymentMode: "BG" },
+    [],
+    () => [],
+    () => null
+  );
+  assert.equal(bgGroups[0].smsText, "BG 94954 25,91067 1");
+
+  const crGroups = orderMod.generateSMSGroups(
+    { ...cashState, paymentMode: "Credit" },
+    [],
+    () => [],
+    () => null
+  );
+  assert.equal(crGroups[0].smsText, "CR 94954 25,91067 1");
+
+  assert.ok(
+    smsSrc.includes("smsTextScroll") &&
+      smsSrc.includes("horizontal") &&
+      smsSrc.includes("numberOfLines={1}"),
+    "Yellow SMS box must use horizontal scroll with numberOfLines={1} so numbers never wrap"
+  );
+  assert.equal(
+    smsSrc.includes("generateSMSGroups(state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount)"),
+    true,
+    "sms.tsx must call generateSMSGroups without appending tax lines"
+  );
 });
 
 test("Test 5: Sales Tax Report aggregates taxable & exempt products month-wise cleanly", () => {

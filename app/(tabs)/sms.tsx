@@ -127,9 +127,16 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
         ]}
       >
         <View style={styles.smsHighlightRow}>
-          <Text style={styles.smsHighlightText} selectable>
-            {group.smsText}
-          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.smsTextScroll}
+            contentContainerStyle={styles.smsTextScrollContent}
+          >
+            <Text style={styles.smsHighlightText} selectable numberOfLines={1}>
+              {group.smsText}
+            </Text>
+          </ScrollView>
           <TouchableOpacity
             onPress={handleCopy}
             style={[
@@ -222,20 +229,8 @@ export default function SMSScreen() {
 
   // Generate SMS groups
   const smsGroups = useMemo(() =>
-    generateSMSGroups(state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount, {
-      categoryDiscounts: data.categoryDiscounts,
-      salesTaxRate: effectiveSalesTaxRate,
-      furtherTaxRate: effectiveFurtherTaxRate,
-    }),
-    [
-      state,
-      data.absPolicies,
-      data.categoryDiscounts,
-      getActivePolicies,
-      getEffectiveABSDiscount,
-      effectiveSalesTaxRate,
-      effectiveFurtherTaxRate,
-    ]
+    generateSMSGroups(state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount),
+    [state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount]
   );
 
   const revisedFromDateFormatted = state.revisedFrom
@@ -690,16 +685,23 @@ const styles = StyleSheet.create({
   },
   smsHighlightRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
   },
-  smsHighlightText: {
+  smsTextScroll: {
     flex: 1,
+  },
+  smsTextScrollContent: {
+    alignItems: "center",
+    paddingRight: 4,
+  },
+  smsHighlightText: {
     fontSize: 22,
     fontFamily: "Inter_700Bold",
     lineHeight: 30,
-    color: "#000000",
+    color: "#111111",
+    flexShrink: 0,
   },
   groupItems: { gap: 0 },
   itemRow: { flexDirection: "row", alignItems: "center", paddingVertical: 6, borderBottomWidth: 1, gap: 6 },

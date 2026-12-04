@@ -9,7 +9,6 @@ import {
   DEFAULT_FURTHER_TAX_RATE,
   DEFAULT_SALES_TAX_RATE,
   DEFAULT_WHT_RATE,
-  formatSmsTaxAmount,
   getProductTaxType,
   TaxRatesInput,
   TaxType,
@@ -511,45 +510,19 @@ export function generateSMSGroups(
   getEffectiveABSDiscount?: (
     code: string,
     policies?: ABSPolicy[]
-  ) => { rate: number; policyName: string; policyId?: string } | null,
-  taxOptions?: {
-    categoryDiscounts: Record<Category, CategoryDiscountRates>;
-    salesTaxRate?: number;
-    furtherTaxRate?: number;
-  }
+  ) => { rate: number; policyName: string; policyId?: string } | null
 ): SMSGroup[] {
   if (state.items.length === 0) return [];
 
   const itemsStr = (items: OrderItem[]) =>
     items.map((i) => `${i.product.code} ${i.quantity}`).join(",");
 
-  const appendTaxLines = (baseSms: string, items: OrderItem[]): string => {
-    if (!taxOptions) return baseSms;
-    const totals = calculateOrderTotal(
-      { ...state, items },
-      taxOptions.categoryDiscounts,
-      absPolicies,
-      getEffectiveABSDiscount ?? (() => null),
-      {
-        whtRate: state.whtRate,
-        salesTaxRate: taxOptions.salesTaxRate ?? state.salesTaxRate,
-        furtherTaxRate: taxOptions.furtherTaxRate ?? state.furtherTaxRate,
-      }
-    );
-    return [
-      baseSms,
-      `Sales Tax: Rs ${formatSmsTaxAmount(totals.salesTaxAmount)}`,
-      `Further Tax: Rs ${formatSmsTaxAmount(totals.furtherTaxAmount)}`,
-      `WHT: Rs ${formatSmsTaxAmount(totals.whtAmount)}`,
-    ].join("\n");
-  };
-
   if (state.paymentMode === "BG") {
     return [{
       label: "BG Order",
       policyId: null,
       policyName: null,
-      smsText: appendTaxLines(`BG ${itemsStr(state.items)}`, state.items),
+      smsText: `BG ${itemsStr(state.items)}`,
       items: state.items,
     }];
   }
@@ -559,7 +532,7 @@ export function generateSMSGroups(
       label: "Credit Order",
       policyId: null,
       policyName: null,
-      smsText: appendTaxLines(`CR ${itemsStr(state.items)}`, state.items),
+      smsText: `CR ${itemsStr(state.items)}`,
       items: state.items,
     }];
   }
@@ -645,7 +618,7 @@ export function generateSMSGroups(
         label: "Cash Order",
         policyId: null,
         policyName: null,
-        smsText: appendTaxLines(itemsStr(group.items), group.items),
+        smsText: itemsStr(group.items),
         items: group.items,
       });
     } else {
@@ -654,7 +627,7 @@ export function generateSMSGroups(
         label: `ABS · ${group.policyName ?? "Policy"}`,
         policyId: group.policyId,
         policyName: group.policyName,
-        smsText: appendTaxLines(`ABS ${itemsStr(group.items)}${suffix}`, group.items),
+        smsText: `ABS ${itemsStr(group.items)}${suffix}`,
         items: group.items,
       });
     }
