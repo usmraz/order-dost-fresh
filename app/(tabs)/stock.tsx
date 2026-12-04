@@ -505,7 +505,7 @@ export default function StockScreen() {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={[styles.tableTitle, { color: colors.titleText }]}>
                       {selectedTab === "active" ? "Active Stock" : "All Batches"} (
-                      {stockTableRows.length})
+                      {groupedStockRows.length})
                     </Text>
                     <Text style={[styles.tableHint, { color: colors.mutedForeground }]}>
                       Tap row to edit batch or expiry
