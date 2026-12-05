@@ -839,3 +839,97 @@ export function applyBatchDeductionsForReturnInState(
     },
   };
 }
+
+export interface ReallocateBatchEntry {
+  batchNoInput: string;
+  expiryDate: string | null;
+  quantity: number;
+}
+
+/**
+ * Reallocate an existing active StockBatch into one or more batches without changing total stock.
+ * Never creates stock-in adjustments or increases total quantityRemaining.
+ */
+export function reallocateBatchInState(
+  state: StockStateData,
+  params: {
+    sourceBatchId: string;
+    entries: readonly ReallocateBatchEntry[];
+  }
+): {
+  nextState: StockStateData;
+  error: string | null;
+} {
+  const source = state.batches.find((b) => b.id === params.sourceBatchId);
+  if (!source) {
+    return { nextState: state, error: "Source stock batch not found." };
+  }
+  if (params.entries.length === 0) {
+    return { nextState: state, error: "At least one batch entry is required." };
+  }
+
+  let totalAllocated = 0;
+  const normalizedEntries: { batchNoInput: string; expiryDate: string | null; quantity: number }[] = [];
+  for (const entry of params.entries) {
+    const qty = Math.round(entry.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      return {
+        nextState: state,
+        error: "Each batch entry must have a quantity greater than 0 packs.",
+      };
+    }
+    totalAllocated += qty;
+    normalizedEntries.push({
+      batchNoInput: entry.batchNoInput.trim(),
+      expiryDate:
+        entry.expiryDate && entry.expiryDate.trim() !== ""
+          ? entry.expiryDate.trim()
+          : null,
+      quantity: qty,
+    });
+  }
+
+  if (totalAllocated !== source.quantityRemaining) {
+    return {
+      nextState: state,
+      error: `Allocated total (${totalAllocated} packs) must equal existing stock (${source.quantityRemaining} packs).`,
+    };
+  }
+
+  const first = normalizedEntries[0];
+  let nextSeq = state.nextBatchSequence;
+  const firstBatchNo =
+    first.batchNoInput.length > 0 ? first.batchNoInput : source.batchNo;
+
+  const updatedBatches = state.batches.map((b) =>
+    b.id === source.id
+      ? {
+          ...b,
+          batchNo: firstBatchNo,
+          expiryDate: first.expiryDate,
+          quantityRemaining: first.quantity,
+        }
+      : b
+  );
+
+  let currentState: StockStateData = {
+    ...state,
+    batches: updatedBatches,
+    nextBatchSequence: nextSeq,
+  };
+
+  for (let i = 1; i < normalizedEntries.length; i++) {
+    const extra = normalizedEntries[i];
+    currentState = createStockBatchInState(currentState, {
+      productCode: source.productCode,
+      productName: source.productName,
+      batchNoInput: extra.batchNoInput,
+      quantityReceived: extra.quantity,
+      expiryDate: extra.expiryDate,
+      orderDate: source.orderDate,
+      deliveryDate: source.deliveryDate,
+    }).nextState;
+  }
+
+  return { nextState: currentState, error: null };
+}

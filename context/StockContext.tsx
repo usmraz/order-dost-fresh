@@ -8,6 +8,8 @@ import {
   CreateBatchInput,
   createStockBatchInState,
   getProductAppStock,
+  ReallocateBatchEntry,
+  reallocateBatchInState,
   ReturnBatchDeductionInput,
   ReturnStockValidationError,
   StockAdjustment,
@@ -71,6 +73,11 @@ type StockAction =
       referenceNo: string;
       reason?: string;
       deductions: ReturnBatchDeductionInput[];
+    }
+  | {
+      action: "REALLOCATE_BATCH";
+      sourceBatchId: string;
+      entries: ReallocateBatchEntry[];
     };
 
 const initialStockState: InternalStockState = {
@@ -260,6 +267,25 @@ function stockReducer(
       break;
     }
 
+    case "REALLOCATE_BATCH": {
+      const result = reallocateBatchInState(
+        {
+          batches: state.batches,
+          adjustments: state.adjustments,
+          nextBatchSequence: state.nextBatchSequence,
+        },
+        {
+          sourceBatchId: dispatched.sourceBatchId,
+          entries: dispatched.entries,
+        }
+      );
+      if (result.error) {
+        return state;
+      }
+      next = { ...result.nextState, loaded: state.loaded };
+      break;
+    }
+
     default:
       return state;
   }
@@ -295,6 +321,10 @@ interface StockContextValue {
     reason?: string;
     deductions: ReturnBatchDeductionInput[];
   }) => ReturnStockValidationError | null;
+  reallocateBatch: (params: {
+    sourceBatchId: string;
+    entries: ReallocateBatchEntry[];
+  }) => string | null;
   getAppStock: (productCode: string) => number;
 }
 
@@ -408,6 +438,30 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     [state.batches]
   );
 
+  const reallocateBatch = useCallback(
+    (params: {
+      sourceBatchId: string;
+      entries: ReallocateBatchEntry[];
+    }): string | null => {
+      const check = reallocateBatchInState(
+        {
+          batches: state.batches,
+          adjustments: state.adjustments,
+          nextBatchSequence: state.nextBatchSequence,
+        },
+        params
+      );
+      if (check.error) return check.error;
+      dispatch({
+        action: "REALLOCATE_BATCH",
+        sourceBatchId: params.sourceBatchId,
+        entries: params.entries,
+      });
+      return null;
+    },
+    [state.batches, state.adjustments, state.nextBatchSequence]
+  );
+
   const getAppStock = useCallback(
     (productCode: string) => getProductAppStock(state.batches, productCode),
     [state.batches]
@@ -429,6 +483,7 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
         restoreScopedStock,
         removeDeliveryBatches,
         applyProductReturnDeductions,
+        reallocateBatch,
         getAppStock,
       }}
     >

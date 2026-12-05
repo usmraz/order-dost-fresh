@@ -1,5 +1,6 @@
 import { CalendarPickerModal } from "@/components/CalendarPickerModal";
 import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
 import { useActivityLog } from "@/context/ActivityLogContext";
 import { useAppData } from "@/context/AppDataContext";
@@ -32,6 +33,7 @@ import { Href, router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -40,6 +42,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type StockTab = "active" | "history" | "audit";
@@ -47,7 +50,13 @@ type StockTab = "active" | "history" | "audit";
 export default function StockScreen() {
   const { colors, isDark } = useTheme();
   const { data } = useAppData();
-  const { batches, adjustments, nextBatchSequence, updateBatchDetails } = useStock();
+  const {
+    batches,
+    adjustments,
+    nextBatchSequence,
+    updateBatchDetails,
+    reallocateBatch,
+  } = useStock();
   const { records: returnRecords } = useProductReturns();
   const returnCounts = useMemo(
     () => getReturnStatusCounts(returnRecords),
@@ -73,9 +82,13 @@ export default function StockScreen() {
     useStockSort();
   const [auditSortOrder, toggleAuditSortOrder] = useSortOrder("stock_audit", "desc");
   const [editingBatch, setEditingBatch] = useState<StockBatch | null>(null);
-  const [editBatchNo, setEditBatchNo] = useState("");
-  const [editExpiryDate, setEditExpiryDate] = useState<string | null>(null);
-  const [expiryCalendarVisible, setExpiryCalendarVisible] = useState(false);
+  const [editBatchRows, setEditBatchRows] = useState<
+    { id: string; batchNoText: string; expiryDate: string | null; qtyText: string }[]
+  >([]);
+  const [expiryPickerBatchRowId, setExpiryPickerBatchRowId] = useState<string | null>(
+    null
+  );
+  const [editBatchError, setEditBatchError] = useState<string>("");
   const [printingStock, setPrintingStock] = useState(false);
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
 
@@ -190,55 +203,136 @@ export default function StockScreen() {
   const handleOpenEditExpiry = (batch: StockBatch) => {
     Haptics.selectionAsync();
     setEditingBatch(batch);
-    setEditBatchNo(batch.batchNo);
-    setEditExpiryDate(batch.expiryDate);
-    setExpiryCalendarVisible(false);
+    setEditBatchRows([
+      {
+        id: batch.id,
+        batchNoText: batch.batchNo,
+        expiryDate: batch.expiryDate,
+        qtyText: String(batch.quantityRemaining),
+      },
+    ]);
+    setExpiryPickerBatchRowId(null);
+    setEditBatchError("");
   };
 
   const hasUnsavedBatchEdits = useMemo(() => {
     if (!editingBatch) return false;
-    const trimmedBatch = editBatchNo.trim();
+    if (editBatchRows.length !== 1) return true;
+    const row0 = editBatchRows[0];
+    if (!row0) return false;
+    const trimmedBatch = row0.batchNoText.trim();
     const nextBatch = trimmedBatch !== "" ? trimmedBatch : editingBatch.batchNo;
     const nextExpiry =
-      editExpiryDate && editExpiryDate.trim() !== ""
-        ? editExpiryDate.trim()
+      row0.expiryDate && row0.expiryDate.trim() !== ""
+        ? row0.expiryDate.trim()
         : null;
     const prevExpiry =
       editingBatch.expiryDate && editingBatch.expiryDate.trim() !== ""
         ? editingBatch.expiryDate.trim()
         : null;
-    return nextBatch !== editingBatch.batchNo || nextExpiry !== prevExpiry;
-  }, [editingBatch, editBatchNo, editExpiryDate]);
+    const qtyVal = parseInt(row0.qtyText, 10);
+    return (
+      nextBatch !== editingBatch.batchNo ||
+      nextExpiry !== prevExpiry ||
+      qtyVal !== editingBatch.quantityRemaining
+    );
+  }, [editingBatch, editBatchRows]);
 
   const handleCloseEditBatch = useCallback(() => {
     if (!editingBatch) return;
     if (!hasUnsavedBatchEdits) {
       setEditingBatch(null);
+      setEditBatchError("");
       return;
     }
     confirmAction(
       "Discard Changes?",
       "You have unsaved changes to this batch. Discard changes or continue editing?",
-      () => setEditingBatch(null),
+      () => {
+        setEditingBatch(null);
+        setEditBatchError("");
+      },
       "Discard"
     );
   }, [editingBatch, hasUnsavedBatchEdits]);
 
+  const handleAddEditBatchRow = () => {
+    Haptics.selectionAsync();
+    setEditBatchError("");
+    setEditBatchRows((prev) => [
+      ...prev,
+      {
+        id: `new_${Date.now()}_${prev.length + 1}`,
+        batchNoText: "",
+        expiryDate: null,
+        qtyText: "",
+      },
+    ]);
+  };
+
+  const handleRemoveEditBatchRow = (rowId: string) => {
+    const target = editBatchRows.find((r) => r.id === rowId);
+    if (!target || editBatchRows.length <= 1) return;
+    const qty = parseInt(target.qtyText, 10) || 0;
+    if (qty > 0) {
+      setEditBatchError(
+        "Reassign or clear this batch's packs (set Packs to 0) before removing it."
+      );
+      return;
+    }
+    Haptics.selectionAsync();
+    setEditBatchError("");
+    setEditBatchRows((prev) => prev.filter((r) => r.id !== rowId));
+  };
+
+  const totalAllocatedPacks = useMemo(() => {
+    let sum = 0;
+    for (const r of editBatchRows) {
+      const parsed = parseInt(r.qtyText, 10);
+      if (!isNaN(parsed) && parsed > 0) sum += parsed;
+    }
+    return sum;
+  }, [editBatchRows]);
+
   const handleSaveBatchEdits = () => {
     if (!editingBatch) return;
     const targetBatch = editingBatch;
-    const nextBatchLabel = editBatchNo.trim() || targetBatch.batchNo;
+
+    for (let i = 0; i < editBatchRows.length; i++) {
+      const qty = parseInt(editBatchRows[i].qtyText, 10);
+      if (editBatchRows[i].qtyText.trim() === "" || isNaN(qty) || qty <= 0) {
+        setEditBatchError(
+          `Batch #${i + 1} must have a quantity greater than 0 packs.`
+        );
+        return;
+      }
+    }
+
+    if (totalAllocatedPacks !== targetBatch.quantityRemaining) {
+      setEditBatchError(
+        `Allocated total (${totalAllocatedPacks} packs) must equal existing stock (${targetBatch.quantityRemaining} packs).`
+      );
+      return;
+    }
+
+    const row0 = editBatchRows[0];
+    const nextBatchLabel = row0.batchNoText.trim() || targetBatch.batchNo;
     const nextExpiryLabel =
-      editExpiryDate && editExpiryDate.trim() !== ""
-        ? formatStockDate(editExpiryDate.trim())
+      row0.expiryDate && row0.expiryDate.trim() !== ""
+        ? formatStockDate(row0.expiryDate.trim())
         : "Not Entered";
     const prevExpiryLabel = targetBatch.expiryDate
       ? formatStockDate(targetBatch.expiryDate)
       : "Not Entered";
 
+    const confirmMessage =
+      editBatchRows.length === 1
+        ? `Update batch/expiry for ${targetBatch.productName} (${targetBatch.quantityRemaining} packs, Batch ${nextBatchLabel})?`
+        : `Split ${targetBatch.productName} (${targetBatch.quantityRemaining} packs) across ${editBatchRows.length} batches? Total stock remains ${targetBatch.quantityRemaining} packs.`;
+
     confirmAction(
       "Confirm Stock Update",
-      `Update batch/expiry for ${targetBatch.productName} (${targetBatch.quantityRemaining} packs, Batch ${nextBatchLabel})?`,
+      confirmMessage,
       () => {
         const revertPayload = buildScopedStockSnapshot(
           [targetBatch.productCode],
@@ -246,17 +340,42 @@ export default function StockScreen() {
           adjustments,
           nextBatchSequence
         );
-        updateBatchDetails(targetBatch.id, editBatchNo, editExpiryDate);
+
+        if (editBatchRows.length === 1) {
+          updateBatchDetails(targetBatch.id, row0.batchNoText, row0.expiryDate);
+        } else {
+          const err = reallocateBatch({
+            sourceBatchId: targetBatch.id,
+            entries: editBatchRows.map((r) => ({
+              batchNoInput: r.batchNoText,
+              expiryDate: r.expiryDate,
+              quantity: parseInt(r.qtyText, 10),
+            })),
+          });
+          if (err) {
+            setEditBatchError(err);
+            return;
+          }
+        }
+
+        const newSummary =
+          editBatchRows.length === 1
+            ? `${nextBatchLabel} · Exp: ${nextExpiryLabel}`
+            : editBatchRows
+                .map((r, idx) => `${r.batchNoText.trim() || `Batch ${idx + 1}`} (${r.qtyText})`)
+                .join(", ");
+
         recordActivity({
           action: "Update Stock",
           amountText: `${targetBatch.quantityRemaining} packs`,
           targetLabel: targetBatch.productName,
-          previousValue: `${targetBatch.batchNo} · Exp: ${prevExpiryLabel}`,
-          newValue: `${nextBatchLabel} · Exp: ${nextExpiryLabel}`,
+          previousValue: `${targetBatch.batchNo} (${targetBatch.quantityRemaining}) · Exp: ${prevExpiryLabel}`,
+          newValue: newSummary,
           revertPayload,
         });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setEditingBatch(null);
+        setEditBatchError("");
       },
       "Confirm"
     );
@@ -848,143 +967,293 @@ export default function StockScreen() {
         animationType="fade"
         onRequestClose={handleCloseEditBatch}
       >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={handleCloseEditBatch}
-        >
+        <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+          <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={handleCloseEditBatch}
+          >
             <TouchableOpacity
               activeOpacity={1}
               onPress={() => {}}
               style={[getCardStyle(isDark, 18), styles.modalCard]}
             >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <TouchableOpacity
-                onPress={handleCloseEditBatch}
-                accessibilityLabel="Back"
-                hitSlop={8}
-                style={{ padding: 2 }}
-              >
-                <Feather name="arrow-left" size={18} color={colors.foreground} />
-              </TouchableOpacity>
-              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
-                Edit Batch &amp; Expiry
-              </Text>
-            </View>
-            {editingBatch && (
-              <Text style={[styles.modalSub, { color: colors.mutedForeground }]}>
-                {editingBatch.productName} (#{editingBatch.productCode})
-              </Text>
-            )}
-
-            <View style={styles.modalField}>
-              <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>
-                Batch No
-              </Text>
-              <TextInput
-                value={editBatchNo}
-                onChangeText={setEditBatchNo}
-                placeholder="e.g. LOT-8842"
-                placeholderTextColor={colors.mutedForeground}
-                autoCapitalize="characters"
-                style={[
-                  styles.modalInput,
-                  {
-                    color: colors.foreground,
-                    borderColor: colors.input,
-                    backgroundColor: colors.inputBg,
-                  },
-                ]}
-              />
-            </View>
-
-            <View style={styles.modalField}>
-              <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>
-                Expiry Date
-              </Text>
-              <View style={styles.modalExpiryRow}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setExpiryCalendarVisible(true);
-                  }}
-                  style={[
-                    styles.modalExpiryBtn,
-                    {
-                      borderColor: editExpiryDate ? colors.primary : colors.input,
-                      backgroundColor: colors.inputBg,
-                    },
-                  ]}
-                  activeOpacity={0.8}
+                  onPress={handleCloseEditBatch}
+                  accessibilityLabel="Back"
+                  hitSlop={8}
+                  style={{ padding: 2 }}
                 >
-                  <Feather
-                    name="calendar"
-                    size={15}
-                    color={editExpiryDate ? colors.primary : colors.mutedForeground}
-                  />
+                  <Feather name="arrow-left" size={18} color={colors.foreground} />
+                </TouchableOpacity>
+                <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                  Edit Batch &amp; Expiry
+                </Text>
+              </View>
+
+              {editingBatch && (
+                <View style={styles.modalSummaryWrap}>
+                  <Text style={[styles.modalSub, { color: colors.mutedForeground }]}>
+                    {editingBatch.productName} (#{editingBatch.productCode})
+                  </Text>
                   <Text
                     style={[
-                      styles.modalExpiryText,
+                      styles.modalAllocationText,
                       {
-                        color: editExpiryDate
-                          ? colors.foreground
-                          : colors.mutedForeground,
+                        color:
+                          totalAllocatedPacks === editingBatch.quantityRemaining
+                            ? colors.success
+                            : colors.destructive,
                       },
                     ]}
                   >
-                    {editExpiryDate
-                      ? formatStockDate(editExpiryDate)
-                      : "Expiry Not Entered"}
+                    Allocated: {totalAllocatedPacks} / {editingBatch.quantityRemaining} packs
+                    {totalAllocatedPacks !== editingBatch.quantityRemaining
+                      ? totalAllocatedPacks < editingBatch.quantityRemaining
+                        ? ` (${editingBatch.quantityRemaining - totalAllocatedPacks} remaining)`
+                        : ` (${totalAllocatedPacks - editingBatch.quantityRemaining} over)`
+                      : ""}
                   </Text>
-                </TouchableOpacity>
-                {editExpiryDate && (
-                  <TouchableOpacity
-                    onPress={() => setEditExpiryDate(null)}
+                </View>
+              )}
+
+              {editBatchError !== "" && (
+                <View
+                  style={[
+                    styles.modalErrorBox,
+                    {
+                      backgroundColor: `${colors.destructive}15`,
+                      borderColor: colors.destructive,
+                    },
+                  ]}
+                >
+                  <Feather name="alert-circle" size={14} color={colors.destructive} />
+                  <Text style={[styles.modalErrorText, { color: colors.destructive }]}>
+                    {editBatchError}
+                  </Text>
+                </View>
+              )}
+
+              <KeyboardAwareScrollViewCompat
+                style={styles.modalScroll}
+                contentContainerStyle={styles.modalScrollContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                {editBatchRows.map((bRow, idx) => (
+                  <View
+                    key={bRow.id}
                     style={[
-                      styles.modalClearBtn,
-                      { backgroundColor: colors.pillBg, borderColor: colors.divider },
+                      styles.modalBatchRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 12 },
                     ]}
                   >
-                    <Feather name="x" size={15} color={colors.pillText} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
+                    <View style={styles.modalBatchFieldWide}>
+                      <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>
+                        Batch No
+                      </Text>
+                      <TextInput
+                        value={bRow.batchNoText}
+                        onChangeText={(txt) => {
+                          setEditBatchError("");
+                          setEditBatchRows((prev) =>
+                            prev.map((r) =>
+                              r.id === bRow.id ? { ...r, batchNoText: txt } : r
+                            )
+                          );
+                        }}
+                        placeholder={idx === 0 ? "e.g. LOT-8842" : "Auto B-001..."}
+                        placeholderTextColor={colors.mutedForeground}
+                        autoCapitalize="characters"
+                        style={[
+                          styles.modalInput,
+                          {
+                            color: colors.foreground,
+                            borderColor: colors.input,
+                            backgroundColor: colors.inputBg,
+                          },
+                        ]}
+                      />
+                    </View>
 
-            <View style={styles.modalActionsRow}>
-              <TouchableOpacity
-                onPress={handleCloseEditBatch}
-                style={[
-                  styles.modalCancelBtn,
-                  { backgroundColor: colors.pillBg, borderColor: colors.divider },
-                ]}
-              >
-                <Text style={[styles.modalCancelText, { color: colors.pillText }]}>
-                  Cancel
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSaveBatchEdits}
-                style={[styles.modalSaveBtn, getPrimaryCtaStyle(false, 46)]}
-              >
-                <Text style={[styles.modalSaveText, { color: "#0B1120" }]}>Save</Text>
-              </TouchableOpacity>
-            </View>
+                    <View style={styles.modalExpiryField}>
+                      <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>
+                        Expiry Date
+                      </Text>
+                      <View style={styles.modalExpiryRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            Keyboard.dismiss();
+                            setExpiryPickerBatchRowId(bRow.id);
+                          }}
+                          style={[
+                            styles.modalExpiryBtn,
+                            {
+                              borderColor: bRow.expiryDate ? colors.primary : colors.input,
+                              backgroundColor: colors.inputBg,
+                            },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Feather
+                            name="calendar"
+                            size={14}
+                            color={bRow.expiryDate ? colors.primary : colors.mutedForeground}
+                          />
+                          <Text
+                            style={[
+                              styles.modalExpiryText,
+                              {
+                                color: bRow.expiryDate
+                                  ? colors.foreground
+                                  : colors.mutedForeground,
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {bRow.expiryDate
+                              ? formatStockDate(bRow.expiryDate)
+                              : "Expiry Not Entered"}
+                          </Text>
+                        </TouchableOpacity>
+                        {bRow.expiryDate && (
+                          <TouchableOpacity
+                            onPress={() => {
+                              setEditBatchError("");
+                              setEditBatchRows((prev) =>
+                                prev.map((r) =>
+                                  r.id === bRow.id ? { ...r, expiryDate: null } : r
+                                )
+                              );
+                            }}
+                            style={[
+                              styles.modalClearBtn,
+                              { backgroundColor: colors.pillBg, borderColor: colors.divider },
+                            ]}
+                          >
+                            <Feather name="x" size={14} color={colors.pillText} />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+
+                    <View style={styles.modalQtyField}>
+                      <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>
+                        Packs
+                      </Text>
+                      <TextInput
+                        value={bRow.qtyText}
+                        onChangeText={(txt) => {
+                          const clean = txt.replace(/[^0-9]/g, "");
+                          setEditBatchError("");
+                          setEditBatchRows((prev) =>
+                            prev.map((r) =>
+                              r.id === bRow.id ? { ...r, qtyText: clean } : r
+                            )
+                          );
+                        }}
+                        placeholder="0"
+                        placeholderTextColor={colors.mutedForeground}
+                        keyboardType="numeric"
+                        editable={editBatchRows.length > 1}
+                        style={[
+                          styles.modalQtyInput,
+                          {
+                            color: colors.foreground,
+                            borderColor:
+                              bRow.qtyText.trim() === "" ||
+                              (parseInt(bRow.qtyText, 10) || 0) <= 0
+                                ? colors.destructive
+                                : colors.input,
+                            backgroundColor:
+                              editBatchRows.length === 1
+                                ? colors.secondary
+                                : colors.inputBg,
+                          },
+                        ]}
+                      />
+                    </View>
+
+                    <View style={styles.modalActionWrap}>
+                      {idx === 0 ? (
+                        <TouchableOpacity
+                          onPress={handleAddEditBatchRow}
+                          accessibilityLabel="Add batch row"
+                          style={[
+                            styles.modalRowActionBtn,
+                            { backgroundColor: colors.secondary, borderColor: colors.border },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Feather name="plus" size={14} color={colors.primary} />
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() => handleRemoveEditBatchRow(bRow.id)}
+                          accessibilityLabel={`Remove batch ${idx + 1}`}
+                          style={[
+                            styles.modalRowActionBtn,
+                            { backgroundColor: colors.secondary, borderColor: colors.border },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Feather name="x" size={14} color={colors.mutedForeground} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </KeyboardAwareScrollViewCompat>
+
+              <View style={styles.modalActionsRow}>
+                <TouchableOpacity
+                  onPress={handleCloseEditBatch}
+                  style={[
+                    styles.modalCancelBtn,
+                    { backgroundColor: colors.pillBg, borderColor: colors.divider },
+                  ]}
+                >
+                  <Text style={[styles.modalCancelText, { color: colors.pillText }]}>
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleSaveBatchEdits}
+                  style={[styles.modalSaveBtn, getPrimaryCtaStyle(false, 46)]}
+                >
+                  <Text style={[styles.modalSaveText, { color: "#0B1120" }]}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
           </TouchableOpacity>
-        </TouchableOpacity>
+        </KeyboardProvider>
       </Modal>
 
       <CalendarPickerModal
-        visible={expiryCalendarVisible}
+        visible={expiryPickerBatchRowId !== null}
         title="Select Expiry Date"
-        value={editExpiryDate}
+        value={
+          expiryPickerBatchRowId
+            ? editBatchRows.find((r) => r.id === expiryPickerBatchRowId)?.expiryDate ??
+              null
+            : null
+        }
         allowClear
         clearLabel="Clear (Expiry Not Entered)"
         onSelect={(ymd) => {
-          setEditExpiryDate(ymd);
-          setExpiryCalendarVisible(false);
+          if (expiryPickerBatchRowId) {
+            setEditBatchError("");
+            setEditBatchRows((prev) =>
+              prev.map((r) =>
+                r.id === expiryPickerBatchRowId ? { ...r, expiryDate: ymd } : r
+              )
+            );
+          }
+          setExpiryPickerBatchRowId(null);
         }}
-        onClose={() => setExpiryCalendarVisible(false)}
+        onClose={() => setExpiryPickerBatchRowId(null)}
       />
     </ScreenBackground>
   );
@@ -1157,18 +1426,50 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: "100%",
-    maxWidth: 370,
+    maxWidth: 400,
+    maxHeight: "88%",
     borderRadius: 16,
     borderWidth: 1,
-    padding: 18,
-    gap: 12,
+    padding: 16,
+    gap: 10,
   },
   modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
-  modalSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: -6 },
-  modalField: { gap: 5 },
+  modalSummaryWrap: { gap: 2 },
+  modalSub: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  modalAllocationText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  modalErrorBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  modalErrorText: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  modalScroll: { flex: 0, flexGrow: 0, maxHeight: 340 },
+  modalScrollContent: { gap: 12 },
+  modalBatchRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
+    gap: 8,
+  },
+  modalBatchFieldWide: { flexBasis: "100%", gap: 4 },
+  modalExpiryField: { flex: 1, minWidth: 140, gap: 4 },
+  modalQtyField: { width: 68, gap: 4 },
+  modalActionWrap: { width: 36, justifyContent: "flex-end", alignItems: "center" },
+  modalRowActionBtn: {
+    width: 36,
+    height: 42,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   modalLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   modalInput: {
-    height: 40,
+    height: 42,
     borderRadius: 10,
     borderWidth: 1,
     paddingVertical: 0,
@@ -1178,10 +1479,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
   },
+  modalQtyInput: {
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 0,
+    paddingHorizontal: 8,
+    textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+  },
   modalExpiryRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   modalExpiryBtn: {
     flex: 1,
-    height: 40,
+    height: 42,
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
@@ -1189,10 +1502,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  modalExpiryText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  modalExpiryText: { fontSize: 13, fontFamily: "Inter_600SemiBold", flex: 1 },
   modalClearBtn: {
     width: 40,
-    height: 40,
+    height: 42,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: "center",
