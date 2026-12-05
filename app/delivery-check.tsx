@@ -1,5 +1,6 @@
 import { CalendarPickerModal } from "@/components/CalendarPickerModal";
 import { PrimaryCtaButton, ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { SortToggleButton } from "@/components/SortToggleButton";
 import { useActivityLog } from "@/context/ActivityLogContext";
 import { sortByDate, useSortOrder } from "@/utils/sortPreferences";
@@ -11,7 +12,7 @@ import {
 } from "@/context/AppDataContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
-import { confirmAction } from "@/utils/confirm";
+import { confirmAction, confirmDiscardChanges } from "@/utils/confirm";
 import {
   buildDeliveryBatchInputsForRow,
   DeliveryBatchEntryDraft,
@@ -28,12 +29,15 @@ import * as Haptics from "expo-haptics";
 import { router,
  useLocalSearchParams } from "expo-router";
 import React,
- { useEffect,
+ { useCallback,
+ useEffect,
  useMemo,
  useRef,
  useState } from "react";
 import {
+  BackHandler,
   Modal,
+  Keyboard,
   Platform,
   ScrollView,
   StyleSheet,
@@ -59,6 +63,21 @@ interface RowState {
   reason?: DeliveryShortageReason;
   absPolicyId?: string | null;
   batches: DeliveryBatchEntryDraft[];
+}
+
+function serializeDeliveryRowsSnapshot(rows: readonly RowState[]): string {
+  return JSON.stringify(
+    rows.map((r) => ({
+      productCode: r.productCode,
+      receivedText: r.receivedText.trim(),
+      reason: r.reason ?? "",
+      batches: r.batches.map((b) => ({
+        batchNoText: b.batchNoText.trim(),
+        expiryDate: b.expiryDate ?? "",
+        qtyText: b.qtyText.trim(),
+      })),
+    }))
+  );
 }
 
 function fmt(n: number) {
@@ -141,6 +160,7 @@ export default function DeliveryCheckScreen() {
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const formScrollRef = useRef<ScrollView | null>(null);
+  const initialRowsSnapshotRef = useRef<string>("");
 
   useEffect(() => {
     return () => {
@@ -154,60 +174,89 @@ export default function DeliveryCheckScreen() {
     setValidationError("");
     setReasonPickerCode(null);
     setExpiryPickerTarget(null);
-    setRows(
-      order.items.map((item) => {
-        const existing = order.deliveryCheck?.items.find(
-          (d) => d.productCode === item.productCode
-        );
-        const packSize =
-          item.packSize ??
-          data.products.find((p) => codesMatch(p.code, item.productCode))?.packSize;
-        const expectedPacks =
-          existing?.expectedPacks ?? cartonsToPacks(item.quantity, packSize);
-        const initialQty = existing ? existing.receivedQty : expectedPacks;
-        return {
-          productCode: item.productCode,
-          productName: item.productName,
-          orderedQty: item.quantity,
-          expectedPacks,
-          receivedText: String(initialQty),
-          reason: existing?.reason,
-          absPolicyId: item.absPolicyId,
-          batches: [
-            {
-              id: `${item.productCode}_1`,
-              batchNoText: "",
-              expiryDate: null,
-              qtyText: String(initialQty),
-            },
-          ],
-        };
-      })
-    );
+    const initialRows: RowState[] = order.items.map((item) => {
+      const existing = order.deliveryCheck?.items.find(
+        (d) => d.productCode === item.productCode
+      );
+      const packSize =
+        item.packSize ??
+        data.products.find((p) => codesMatch(p.code, item.productCode))?.packSize;
+      const expectedPacks =
+        existing?.expectedPacks ?? cartonsToPacks(item.quantity, packSize);
+      const initialQty = existing ? existing.receivedQty : expectedPacks;
+      return {
+        productCode: item.productCode,
+        productName: item.productName,
+        orderedQty: item.quantity,
+        expectedPacks,
+        receivedText: String(initialQty),
+        reason: existing?.reason,
+        absPolicyId: item.absPolicyId,
+        batches: [
+          {
+            id: `${item.productCode}_1`,
+            batchNoText: "",
+            expiryDate: null,
+            qtyText: String(initialQty),
+          },
+        ],
+      };
+    });
+    initialRowsSnapshotRef.current = serializeDeliveryRowsSnapshot(initialRows);
+    setRows(initialRows);
     formScrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [order, data.products]);
 
-  const handleExitScreen = () => {
+  const hasUnsavedChanges = useMemo(() => {
+    if (!order || isReadOnly) return false;
+    return serializeDeliveryRowsSnapshot(rows) !== initialRowsSnapshotRef.current;
+  }, [order, isReadOnly, rows]);
+
+  const handleExitScreen = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace("/(tabs)/welcome");
     }
-  };
+  }, []);
 
   const handleGoBackToHome = () => {
     Haptics.selectionAsync();
     router.replace("/(tabs)/welcome");
   };
 
-  const handleFormBack = () => {
+  const performFormBack = useCallback(() => {
     if (!initialOrderId || sessionCheckedIds.length > 0) {
       setActiveOrderId(null);
       setAllCompleted(false);
       return;
     }
     handleExitScreen();
-  };
+  }, [initialOrderId, sessionCheckedIds.length, handleExitScreen]);
+
+  const handleFormBack = useCallback(() => {
+    if (!hasUnsavedChanges) {
+      performFormBack();
+      return;
+    }
+    confirmDiscardChanges(
+      "You have unsaved delivery check changes. Discard changes or continue checking?",
+      performFormBack,
+      "Continue Checking"
+    );
+  }, [hasUnsavedChanges, performFormBack]);
+
+  useEffect(() => {
+    if (!order || isReadOnly || Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (reasonPickerCode !== null || expiryPickerTarget !== null) {
+        return false;
+      }
+      handleFormBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [order, isReadOnly, reasonPickerCode, expiryPickerTarget, handleFormBack]);
 
   const handleReceivedChange = (productCode: string, text: string) => {
     const cleaned = text.replace(/[^0-9]/g, "");
@@ -807,14 +856,15 @@ export default function DeliveryCheckScreen() {
         </View>
       )}
 
-      <ScrollView
+      <KeyboardAwareScrollViewCompat
         ref={formScrollRef}
-        keyboardShouldPersistTaps="handled"
+        headerHeight={64}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: Platform.OS === "web" ? 40 : insets.bottom + 24 },
+          {
+            paddingBottom: Platform.OS === "web" ? 40 : insets.bottom + 24,
+          },
         ]}
-        showsVerticalScrollIndicator={false}
       >
         {/* Order info card */}
         <View
@@ -985,7 +1035,10 @@ export default function DeliveryCheckScreen() {
                     Shortage: {shortageQty} {shortageQty === 1 ? "pack" : "packs"}
                   </Text>
                   <TouchableOpacity
-                    onPress={() => setReasonPickerCode(row.productCode)}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setReasonPickerCode(row.productCode);
+                    }}
                     disabled={isReadOnly}
                     style={[
                       styles.reasonDropdown,
@@ -1064,6 +1117,7 @@ export default function DeliveryCheckScreen() {
                         <TouchableOpacity
                           onPress={() => {
                             Haptics.selectionAsync();
+                            Keyboard.dismiss();
                             setExpiryPickerTarget({
                               productCode: row.productCode,
                               batchId: batch.id,
@@ -1214,7 +1268,7 @@ export default function DeliveryCheckScreen() {
             )}
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
 
       {/* Reason Picker Modal */}
       <Modal
@@ -1549,52 +1603,60 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 10,
     flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
     gap: 10,
   },
-  batchField: { flex: 1, gap: 4 },
+  batchField: { flex: 1, flexBasis: 180, minWidth: 160, gap: 4 },
   batchFieldLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   batchInput: {
-    height: 36,
+    height: 42,
     borderRadius: 8,
     borderWidth: 1,
-    paddingHorizontal: 10,
-    fontSize: 12,
+    paddingVertical: 0,
+    paddingHorizontal: 12,
+    textAlignVertical: "center",
+    includeFontPadding: false,
+    fontSize: 14,
     fontFamily: "Inter_600SemiBold",
   },
   expiryPickerRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   expiryBtn: {
     flex: 1,
-    height: 36,
+    height: 42,
     borderRadius: 8,
     borderWidth: 1,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  expiryBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", flex: 1 },
+  expiryBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", flex: 1 },
   expiryClearBtn: {
-    width: 32,
-    height: 36,
+    width: 36,
+    height: 42,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  batchQtyField: { width: 54, gap: 4 },
+  batchQtyField: { width: 76, gap: 4 },
   batchQtyInput: {
-    height: 36,
+    height: 42,
     borderRadius: 8,
     borderWidth: 1,
-    paddingHorizontal: 6,
+    paddingVertical: 0,
+    paddingHorizontal: 8,
     textAlign: "center",
-    fontSize: 12,
+    textAlignVertical: "center",
+    includeFontPadding: false,
+    fontSize: 14,
     fontFamily: "Inter_700Bold",
   },
-  batchActionWrap: { justifyContent: "flex-end" },
+  batchActionWrap: { width: 38, justifyContent: "flex-end", alignItems: "center" },
   batchActionBtn: {
-    width: 32,
-    height: 36,
+    width: 36,
+    height: 42,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: "center",

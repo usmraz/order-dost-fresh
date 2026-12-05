@@ -19,6 +19,7 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import {
   FlatList,
   Modal,
@@ -615,13 +616,22 @@ export default function ABSManagerScreen() {
 
       {/* Edit / New Modal */}
       <Modal visible={editPolicy !== null} animationType="slide" presentationStyle="pageSheet">
+        <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { backgroundColor: colors.primary }]}>
-            <TouchableOpacity onPress={() => setEditPolicy(null)}>
+            <TouchableOpacity
+              onPress={() => setEditPolicy(null)}
+              style={styles.modalHeaderBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
               <Text style={styles.modalCancelText}>Cancel</Text>
             </TouchableOpacity>
             <Text style={styles.modalTitle}>{isNew ? "New Policy" : "Edit Policy"}</Text>
-            <TouchableOpacity onPress={handleSave}>
+            <TouchableOpacity
+              onPress={handleSave}
+              style={[styles.modalHeaderBtn, styles.modalHeaderBtnRight]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
               <Text style={styles.modalSaveText}>Save</Text>
             </TouchableOpacity>
           </View>
@@ -904,6 +914,7 @@ export default function ABSManagerScreen() {
             </View>
           </KeyboardAwareScrollViewCompat>
         </View>
+        </KeyboardProvider>
 
         {/* Calendar Date Picker Modal */}
         <Modal
@@ -1167,6 +1178,13 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
+  modalHeaderBtn: {
+    minWidth: 56,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    justifyContent: "center",
+  },
+  modalHeaderBtnRight: { alignItems: "flex-end" },
   modalCancelText: { color: "#FFFFFFBB", fontSize: 15, fontFamily: "Inter_500Medium" },
   modalSaveText: { color: "#F9E219", fontSize: 15, fontFamily: "Inter_700Bold" },
   modalContent: { padding: 16, gap: 14, paddingBottom: 40 },

@@ -109,11 +109,21 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
 
       {isInOrder && (
         <View style={[styles.qtyRow, { borderTopColor: colors.divider }]}>
-          <TouchableOpacity onPress={() => changeQty(-1)} style={[styles.qtyBtn, { backgroundColor: colors.pillBg }]} activeOpacity={0.7}>
+          <TouchableOpacity
+            onPress={() => changeQty(-1)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={[styles.qtyBtn, { backgroundColor: colors.pillBg }]}
+            activeOpacity={0.7}
+          >
             <Feather name="minus" size={15} color={colors.pillText} />
           </TouchableOpacity>
           <Text style={[styles.qtyText, { color: colors.foreground }]}>{quantity} ctns</Text>
-          <TouchableOpacity onPress={() => changeQty(1)} style={[styles.qtyBtn, { backgroundColor: colors.pillBg }]} activeOpacity={0.7}>
+          <TouchableOpacity
+            onPress={() => changeQty(1)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={[styles.qtyBtn, { backgroundColor: colors.pillBg }]}
+            activeOpacity={0.7}
+          >
             <Feather name="plus" size={15} color={colors.pillText} />
           </TouchableOpacity>
         </View>

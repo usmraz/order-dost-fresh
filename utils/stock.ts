@@ -34,7 +34,11 @@ export interface StockBatch {
   createdAt: string;
 }
 
-export type StockAdjustmentMethod = "SalesEntry" | "ManualUpdate" | "PhotoSheet";
+export type StockAdjustmentMethod =
+  | "SalesEntry"
+  | "ManualUpdate"
+  | "PhotoSheet"
+  | "ProductReturn";
 
 export interface StockAdjustment {
   id: string;
@@ -706,4 +710,132 @@ export function parsePhotoSheetText(
 export function getTodayYMDLocal(): string {
   const now = new Date();
   return toYMD(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+export interface ReturnBatchDeductionInput {
+  batchId: string;
+  productCode: string;
+  productName: string;
+  batchNo: string;
+  quantity: number;
+}
+
+export interface ReturnStockValidationError {
+  productCode: string;
+  productName: string;
+  batchId: string;
+  batchNo: string;
+  availableQty: number;
+  requestedQty: number;
+}
+
+/**
+ * Validate exact-batch deductions for a product return against live stock batches.
+ * Aggregates requested quantities per batchId so duplicate batch lines cannot exceed available stock.
+ */
+export function validateBatchDeductionsForReturn(
+  batches: StockBatch[],
+  deductions: readonly ReturnBatchDeductionInput[]
+): ReturnStockValidationError | null {
+  const batchById = new Map<string, StockBatch>();
+  for (const b of batches) {
+    batchById.set(b.id, b);
+  }
+
+  const requestedByBatchId = new Map<string, number>();
+  for (const d of deductions) {
+    const qty = Math.round(d.quantity);
+    if (qty <= 0) {
+      return {
+        productCode: d.productCode,
+        productName: d.productName,
+        batchId: d.batchId,
+        batchNo: d.batchNo,
+        availableQty: batchById.get(d.batchId)?.quantityRemaining ?? 0,
+        requestedQty: qty,
+      };
+    }
+    requestedByBatchId.set(d.batchId, (requestedByBatchId.get(d.batchId) ?? 0) + qty);
+  }
+
+  for (const d of deductions) {
+    const target = batchById.get(d.batchId);
+    const available = target ? target.quantityRemaining : 0;
+    const totalRequested = requestedByBatchId.get(d.batchId) ?? 0;
+    if (!target || totalRequested > available) {
+      return {
+        productCode: d.productCode,
+        productName: d.productName,
+        batchId: d.batchId,
+        batchNo: target?.batchNo ?? d.batchNo,
+        availableQty: available,
+        requestedQty: totalRequested,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Deduct returned pack quantities from their exact selected stock batches and record audit entries.
+ * Returns the original state unchanged if validation fails.
+ */
+export function applyBatchDeductionsForReturnInState(
+  state: StockStateData,
+  params: {
+    date: string;
+    referenceNo: string;
+    reason?: string;
+    deductions: readonly ReturnBatchDeductionInput[];
+  }
+): {
+  nextState: StockStateData;
+  error: ReturnStockValidationError | null;
+} {
+  if (params.deductions.length === 0) {
+    return { nextState: state, error: null };
+  }
+
+  const error = validateBatchDeductionsForReturn(state.batches, params.deductions);
+  if (error) {
+    return { nextState: state, error };
+  }
+
+  const deltaByBatchId = new Map<string, number>();
+  const newAdjustments: StockAdjustment[] = [];
+  const reasonSuffix = params.reason?.trim() ? ` (${params.reason.trim()})` : "";
+  const adjReason = `Product Return ${params.referenceNo}${reasonSuffix}`;
+
+  for (const d of params.deductions) {
+    const qty = Math.round(d.quantity);
+    deltaByBatchId.set(d.batchId, (deltaByBatchId.get(d.batchId) ?? 0) + qty);
+    newAdjustments.push({
+      id: genStockId(),
+      date: params.date,
+      method: "ProductReturn",
+      productCode: d.productCode,
+      batchNo: d.batchNo,
+      quantityChange: -qty,
+      reason: adjReason,
+    });
+  }
+
+  const updatedBatches = state.batches.map((b) => {
+    const deduct = deltaByBatchId.get(b.id);
+    if (!deduct) return b;
+    return {
+      ...b,
+      quantityRemaining: Math.max(0, b.quantityRemaining - deduct),
+    };
+  });
+
+  return {
+    error: null,
+    nextState: {
+      ...state,
+      batches: updatedBatches,
+      adjustments: [...newAdjustments, ...state.adjustments],
+    },
+  };
 }

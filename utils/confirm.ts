@@ -21,3 +21,19 @@ export function confirmAction(
     ]);
   }
 }
+
+export function confirmDiscardChanges(
+  message: string,
+  onDiscard: () => void,
+  continueLabel = "Continue Editing"
+) {
+  if (Platform.OS === "web") {
+    const ok = window.confirm(`Unsaved Changes\n\n${message}`);
+    if (ok) onDiscard();
+  } else {
+    Alert.alert("Unsaved Changes", message, [
+      { text: continueLabel, style: "cancel" },
+      { text: "Discard Changes", style: "destructive", onPress: onDiscard },
+    ]);
+  }
+}

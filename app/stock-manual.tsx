@@ -1,4 +1,5 @@
 import { PrimaryCtaButton, ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { getCardStyle } from "@/constants/colors";
 import { useActivityLog } from "@/context/ActivityLogContext";
 import { useAppData } from "@/context/AppDataContext";
@@ -191,7 +192,29 @@ export default function ManualStockUpdateScreen() {
         showBack
       />
 
-      <ScrollView
+      <View
+        style={[
+          styles.topActionBar,
+          { borderBottomColor: colors.divider },
+        ]}
+      >
+        <PrimaryCtaButton
+          label={`Confirm (changes ${pendingUpdates.length})`}
+          iconName="check"
+          onPress={handleConfirm}
+          disabled={savedVisible || pendingUpdates.length === 0}
+        />
+
+        {savedVisible && (
+          <View style={[styles.savedToast, { backgroundColor: colors.success }]}>
+            <Feather name="check-circle" size={15} color="#fff" />
+            <Text style={styles.savedToastText}>Stock Updated</Text>
+          </View>
+        )}
+      </View>
+
+      <KeyboardAwareScrollViewCompat
+        headerHeight={64}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scrollContent,
@@ -299,7 +322,6 @@ export default function ManualStockUpdateScreen() {
                     placeholder="-"
                     placeholderTextColor={colors.mutedForeground}
                     keyboardType="numeric"
-                    selectTextOnFocus
                     style={[
                       styles.actualInput,
                       {
@@ -330,24 +352,7 @@ export default function ManualStockUpdateScreen() {
             </View>
           );
         })}
-
-        {savedVisible && (
-          <View style={[styles.savedToast, { backgroundColor: colors.success }]}>
-            <Feather name="check-circle" size={15} color="#fff" />
-            <Text style={styles.savedToastText}>Stock Updated</Text>
-          </View>
-        )}
-
-        <PrimaryCtaButton
-          label={`Confirm Stock Update (${pendingUpdates.length} ${
-            pendingUpdates.length === 1 ? "change" : "changes"
-          })`}
-          iconName="check"
-          onPress={handleConfirm}
-          disabled={savedVisible}
-          style={{ marginTop: 4 }}
-        />
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
     </ScreenBackground>
   );
 }
@@ -360,6 +365,13 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
   scrollContent: { padding: 14, gap: 10 },
+  topActionBar: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
   searchBox: {
     width: "100%",
     flexDirection: "row",
@@ -393,6 +405,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 15,
     fontFamily: "Inter_700Bold",
     paddingVertical: 0,

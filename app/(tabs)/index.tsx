@@ -1,5 +1,6 @@
 import { CategoryBadge } from "@/components/CategoryBadge";
 import { ScreenBackground, SectionHeader } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
 import { CATEGORIES, Category, Product } from "@/constants/defaultData";
 import { isProductCoveredByPolicy, useAppData } from "@/context/AppDataContext";
@@ -1548,7 +1549,8 @@ export default function NewOrderScreen() {
         </View>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollViewCompat
+        headerHeight={140}
         style={styles.scrollView}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -1770,7 +1772,7 @@ export default function NewOrderScreen() {
             </Text>
           </View>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
 
       {/* ── Sticky Bottom Footer (above bottom tab bar) ── */}
       <View

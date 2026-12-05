@@ -3,8 +3,10 @@ import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
 import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
 import { useActivityLog } from "@/context/ActivityLogContext";
 import { useAppData } from "@/context/AppDataContext";
+import { useProductReturns } from "@/context/ProductReturnsContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
+import { getReturnStatusCounts } from "@/utils/productReturns";
 import { buildScopedStockSnapshot } from "@/utils/activityLog";
 import { SortToggleButton } from "@/components/SortToggleButton";
 import { Text, TextInput } from "@/components/ScaledText";
@@ -27,7 +29,7 @@ import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
 import { Href, router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -46,6 +48,11 @@ export default function StockScreen() {
   const { colors, isDark } = useTheme();
   const { data } = useAppData();
   const { batches, adjustments, nextBatchSequence, updateBatchDetails } = useStock();
+  const { records: returnRecords } = useProductReturns();
+  const returnCounts = useMemo(
+    () => getReturnStatusCounts(returnRecords),
+    [returnRecords]
+  );
   const { recordActivity } = useActivityLog();
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
@@ -187,6 +194,35 @@ export default function StockScreen() {
     setEditExpiryDate(batch.expiryDate);
     setExpiryCalendarVisible(false);
   };
+
+  const hasUnsavedBatchEdits = useMemo(() => {
+    if (!editingBatch) return false;
+    const trimmedBatch = editBatchNo.trim();
+    const nextBatch = trimmedBatch !== "" ? trimmedBatch : editingBatch.batchNo;
+    const nextExpiry =
+      editExpiryDate && editExpiryDate.trim() !== ""
+        ? editExpiryDate.trim()
+        : null;
+    const prevExpiry =
+      editingBatch.expiryDate && editingBatch.expiryDate.trim() !== ""
+        ? editingBatch.expiryDate.trim()
+        : null;
+    return nextBatch !== editingBatch.batchNo || nextExpiry !== prevExpiry;
+  }, [editingBatch, editBatchNo, editExpiryDate]);
+
+  const handleCloseEditBatch = useCallback(() => {
+    if (!editingBatch) return;
+    if (!hasUnsavedBatchEdits) {
+      setEditingBatch(null);
+      return;
+    }
+    confirmAction(
+      "Discard Changes?",
+      "You have unsaved changes to this batch. Discard changes or continue editing?",
+      () => setEditingBatch(null),
+      "Discard"
+    );
+  }, [editingBatch, hasUnsavedBatchEdits]);
 
   const handleSaveBatchEdits = () => {
     if (!editingBatch) return;
@@ -365,6 +401,56 @@ export default function StockScreen() {
             </Text>
           </Pressable>
         </View>
+
+        {/* Product Returns Entry */}
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.push("/product-returns" as Href);
+          }}
+          style={({ pressed }) => [
+            getCardStyle(isDark, 0),
+            {
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+              borderRadius: 12,
+              borderWidth: 1,
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+            <Feather name="corner-up-left" size={16} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: "Inter_700Bold",
+                  color: colors.foreground,
+                }}
+              >
+                Product Returns
+              </Text>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_500Medium",
+                  color: colors.mutedForeground,
+                }}
+              >
+                {returnCounts.dispatched > 0
+                  ? `${returnCounts.dispatched} awaiting credit · ${returnCounts.draft} draft`
+                  : `${returnCounts.total} ${returnCounts.total === 1 ? "return" : "returns"}`}
+              </Text>
+            </View>
+          </View>
+          <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+        </Pressable>
 
         {/* Search Input */}
         <View
@@ -760,21 +846,31 @@ export default function StockScreen() {
         visible={editingBatch !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setEditingBatch(null)}
+        onRequestClose={handleCloseEditBatch}
       >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
-          onPress={() => setEditingBatch(null)}
+          onPress={handleCloseEditBatch}
         >
             <TouchableOpacity
               activeOpacity={1}
               onPress={() => {}}
               style={[getCardStyle(isDark, 18), styles.modalCard]}
             >
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
-              Edit Batch &amp; Expiry
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <TouchableOpacity
+                onPress={handleCloseEditBatch}
+                accessibilityLabel="Back"
+                hitSlop={8}
+                style={{ padding: 2 }}
+              >
+                <Feather name="arrow-left" size={18} color={colors.foreground} />
+              </TouchableOpacity>
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                Edit Batch &amp; Expiry
+              </Text>
+            </View>
             {editingBatch && (
               <Text style={[styles.modalSub, { color: colors.mutedForeground }]}>
                 {editingBatch.productName} (#{editingBatch.productCode})
@@ -857,7 +953,7 @@ export default function StockScreen() {
 
             <View style={styles.modalActionsRow}>
               <TouchableOpacity
-                onPress={() => setEditingBatch(null)}
+                onPress={handleCloseEditBatch}
                 style={[
                   styles.modalCancelBtn,
                   { backgroundColor: colors.pillBg, borderColor: colors.divider },
@@ -1075,7 +1171,10 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 10,
     borderWidth: 1,
+    paddingVertical: 0,
     paddingHorizontal: 12,
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
   },

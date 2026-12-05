@@ -1,5 +1,6 @@
 import { CategoryBadge } from "@/components/CategoryBadge";
 import { ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { PriceListUpdateModal } from "@/components/PriceListUpdateModal";
 import { Text, TextInput } from "@/components/ScaledText";
 import { getCardStyle, getPrimaryCtaStyle } from "@/constants/colors";
@@ -21,6 +22,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import {
   ActivityIndicator,
   FlatList,
@@ -1085,6 +1087,7 @@ export default function ProductManagerScreen() {
 
       {/* Edit / Add Modal */}
       <Modal visible={editProduct !== null} animationType="slide" presentationStyle="pageSheet">
+        <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { backgroundColor: colors.primary }]}>
             <TouchableOpacity onPress={() => setEditProduct(null)} style={styles.modalCancelBtn}>
@@ -1095,7 +1098,7 @@ export default function ProductManagerScreen() {
               <Text style={styles.modalSaveText}>Save</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
+          <KeyboardAwareScrollViewCompat headerHeight={56} contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator={false}>
             {saveError !== "" && (
               <View
                 style={[
@@ -1276,8 +1279,9 @@ export default function ProductManagerScreen() {
                 })}
               </View>
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollViewCompat>
         </View>
+        </KeyboardProvider>
       </Modal>
 
       {/* Price List PDF Update Summary & Apply Modal */}

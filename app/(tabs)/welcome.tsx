@@ -1,8 +1,10 @@
 import { Text } from "@/components/ScaledText";
 import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
+import { useProductReturns } from "@/context/ProductReturnsContext";
 import { useSalesTargets } from "@/context/SalesTargetContext";
 import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
+import { getReturnStatusCounts } from "@/utils/productReturns";
 import { buildAbsSnapshotItems } from "@/utils/absSnapshot";
 import { confirmAction } from "@/utils/confirm";
 import { buildCreditSnapshotSummary } from "@/utils/creditSnapshot";
@@ -254,6 +256,11 @@ export default function WelcomeScreen() {
   const { data, welcomeSummary, recalculateWelcomeSummary } = useAppData();
   const { targetsByYear } = useSalesTargets();
   const { batches } = useStock();
+  const { records: returnRecords } = useProductReturns();
+  const returnCounts = useMemo(
+    () => getReturnStatusCounts(returnRecords),
+    [returnRecords]
+  );
 
   const [refreshedNotice, setRefreshedNotice] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -2587,6 +2594,193 @@ export default function WelcomeScreen() {
             );
           });
         })()}
+
+        {/* Product Returns Dashboard Card */}
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.push("/product-returns" as Href);
+          }}
+          style={({ pressed }) => ({
+            backgroundColor: t.surface,
+            borderRadius: t.cardRadius,
+            borderCurve: "continuous",
+            borderWidth: t.cardBorderWidth,
+            borderColor: t.border,
+            padding: 16,
+            gap: 12,
+            boxShadow: t.cardShadow,
+            opacity: pressed ? 0.9 : 1,
+          })}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  borderCurve: "continuous",
+                  backgroundColor: t.secondaryPillBg,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <PlatformIcon
+                  sfName="arrow.uturn.left"
+                  mdName="assignment-return"
+                  size={18}
+                  color={t.secondaryAccent}
+                />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 15,
+                    fontFamily: "Inter_700Bold",
+                    color: t.primaryText,
+                  }}
+                >
+                  Product Returns
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "Inter_500Medium",
+                    color: returnCounts.dispatched > 0 ? t.warning : t.mutedText,
+                  }}
+                  numberOfLines={1}
+                >
+                  {returnCounts.dispatched > 0
+                    ? `${returnCounts.dispatched} dispatched awaiting vendor credit`
+                    : "Tap to manage vendor returns"}
+                </Text>
+              </View>
+            </View>
+            <PlatformIcon
+              sfName="chevron.right"
+              mdName="chevron-right"
+              size={18}
+              color={t.secondaryAccent}
+            />
+          </View>
+
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: t.surfaceInner,
+                borderRadius: 10,
+                borderCurve: "continuous",
+                borderWidth: isDark ? 1 : 0,
+                borderColor: t.border,
+                paddingVertical: 10,
+                paddingHorizontal: 10,
+                gap: 2,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_500Medium",
+                  color: t.mutedText,
+                }}
+                numberOfLines={1}
+              >
+                Draft
+              </Text>
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontFamily: "Inter_700Bold",
+                  color: t.primaryText,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {returnCounts.draft}
+              </Text>
+            </View>
+
+            <View
+              style={{
+                flex: 1,
+                backgroundColor:
+                  returnCounts.dispatched > 0 ? t.warningTintBg : t.surfaceInner,
+                borderRadius: 10,
+                borderCurve: "continuous",
+                borderWidth: isDark || returnCounts.dispatched > 0 ? 1 : 0,
+                borderColor:
+                  returnCounts.dispatched > 0 ? t.warning : t.border,
+                paddingVertical: 10,
+                paddingHorizontal: 10,
+                gap: 2,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_600SemiBold",
+                  color: returnCounts.dispatched > 0 ? t.warning : t.mutedText,
+                }}
+                numberOfLines={1}
+              >
+                Dispatched
+              </Text>
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontFamily: "Inter_700Bold",
+                  color: returnCounts.dispatched > 0 ? t.warning : t.primaryText,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {returnCounts.dispatched}
+              </Text>
+            </View>
+
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: t.surfaceInner,
+                borderRadius: 10,
+                borderCurve: "continuous",
+                borderWidth: isDark ? 1 : 0,
+                borderColor: t.border,
+                paddingVertical: 10,
+                paddingHorizontal: 10,
+                gap: 2,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_500Medium",
+                  color: t.mutedText,
+                }}
+                numberOfLines={1}
+              >
+                Completed
+              </Text>
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontFamily: "Inter_700Bold",
+                  color: t.success,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {returnCounts.completed}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
 
         {/* Empty state if all sections hidden */}
         {allSectionsHidden && (

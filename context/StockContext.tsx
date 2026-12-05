@@ -1,16 +1,20 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useReducer } from "react";
 import {
+  applyBatchDeductionsForReturnInState,
   applySalesDeductionInState,
   applyTargetStockQtyInState,
   codesMatch,
   CreateBatchInput,
   createStockBatchInState,
   getProductAppStock,
+  ReturnBatchDeductionInput,
+  ReturnStockValidationError,
   StockAdjustment,
   StockAdjustmentMethod,
   StockBatch,
   StockStateData,
+  validateBatchDeductionsForReturn,
 } from "@/utils/stock";
 
 const STOCK_STORAGE_KEY = "order_dost_stock_v1";
@@ -60,6 +64,13 @@ type StockAction =
       action: "REMOVE_DELIVERY_BATCHES";
       deliveryDate: string;
       prevBatchIds?: string[];
+    }
+  | {
+      action: "APPLY_PRODUCT_RETURN";
+      date: string;
+      referenceNo: string;
+      reason?: string;
+      deductions: ReturnBatchDeductionInput[];
     };
 
 const initialStockState: InternalStockState = {
@@ -228,6 +239,27 @@ function stockReducer(
       break;
     }
 
+    case "APPLY_PRODUCT_RETURN": {
+      const result = applyBatchDeductionsForReturnInState(
+        {
+          batches: state.batches,
+          adjustments: state.adjustments,
+          nextBatchSequence: state.nextBatchSequence,
+        },
+        {
+          date: dispatched.date,
+          referenceNo: dispatched.referenceNo,
+          reason: dispatched.reason,
+          deductions: dispatched.deductions,
+        }
+      );
+      if (result.error) {
+        return state;
+      }
+      next = { ...result.nextState, loaded: state.loaded };
+      break;
+    }
+
     default:
       return state;
   }
@@ -257,6 +289,12 @@ interface StockContextValue {
     prevNextBatchSequence?: number;
   }) => void;
   removeDeliveryBatches: (deliveryDate: string, prevBatchIds?: string[]) => void;
+  applyProductReturnDeductions: (params: {
+    date: string;
+    referenceNo: string;
+    reason?: string;
+    deductions: ReturnBatchDeductionInput[];
+  }) => ReturnStockValidationError | null;
   getAppStock: (productCode: string) => number;
 }
 
@@ -349,6 +387,27 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const applyProductReturnDeductions = useCallback(
+    (params: {
+      date: string;
+      referenceNo: string;
+      reason?: string;
+      deductions: ReturnBatchDeductionInput[];
+    }): ReturnStockValidationError | null => {
+      const err = validateBatchDeductionsForReturn(state.batches, params.deductions);
+      if (err) return err;
+      dispatch({
+        action: "APPLY_PRODUCT_RETURN",
+        date: params.date,
+        referenceNo: params.referenceNo,
+        reason: params.reason,
+        deductions: params.deductions,
+      });
+      return null;
+    },
+    [state.batches]
+  );
+
   const getAppStock = useCallback(
     (productCode: string) => getProductAppStock(state.batches, productCode),
     [state.batches]
@@ -369,6 +428,7 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
         applyPhotoSheetUpdates,
         restoreScopedStock,
         removeDeliveryBatches,
+        applyProductReturnDeductions,
         getAppStock,
       }}
     >

@@ -1,5 +1,6 @@
 import { CalendarPickerModal } from "@/components/CalendarPickerModal";
 import { PrimaryCtaButton, ScreenBackground, ScreenHeader } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { SortToggleButton } from "@/components/SortToggleButton";
 import { getCardStyle } from "@/constants/colors";
 import { useActivityLog } from "@/context/ActivityLogContext";
@@ -201,7 +202,33 @@ export default function StockSalesEntryScreen() {
         showBack
       />
 
-      <ScrollView
+      <View
+        style={[
+          styles.topActionBar,
+          { borderBottomColor: colors.divider },
+        ]}
+      >
+        <PrimaryCtaButton
+          label={`Confirm (changes ${pendingEntries.length})`}
+          iconName="check"
+          onPress={handleConfirm}
+          disabled={
+            savedVisible ||
+            stockedProducts.length === 0 ||
+            pendingEntries.length === 0
+          }
+        />
+
+        {savedVisible && (
+          <View style={[styles.savedToast, { backgroundColor: colors.success }]}>
+            <Feather name="check-circle" size={15} color="#fff" />
+            <Text style={styles.savedToastText}>Sales Deducted via FIFO</Text>
+          </View>
+        )}
+      </View>
+
+      <KeyboardAwareScrollViewCompat
+        headerHeight={64}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scrollContent,
@@ -341,7 +368,6 @@ export default function StockSalesEntryScreen() {
                         setSaleQty(item.code, item.appStock, num);
                       }}
                       keyboardType="numeric"
-                      selectTextOnFocus
                       style={[
                         styles.stepInput,
                         {
@@ -383,22 +409,6 @@ export default function StockSalesEntryScreen() {
             );
           })
         )}
-
-        {savedVisible && (
-          <View style={[styles.savedToast, { backgroundColor: colors.success }]}>
-            <Feather name="check-circle" size={15} color="#fff" />
-            <Text style={styles.savedToastText}>Sales Deducted via FIFO</Text>
-          </View>
-        )}
-
-        <PrimaryCtaButton
-          label={`Confirm Sales Entry (${pendingEntries.length} ${
-            pendingEntries.length === 1 ? "product" : "products"
-          })`}
-          iconName="check"
-          onPress={handleConfirm}
-          disabled={savedVisible || stockedProducts.length === 0}
-        />
 
         {/* Recent Stock Sales History (Latest First by default) */}
         <View style={[getCardStyle(isDark, 16), styles.historyCard]}>
@@ -443,7 +453,7 @@ export default function StockSalesEntryScreen() {
             })
           )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
 
       <CalendarPickerModal
         visible={datePickerVisible}
@@ -467,6 +477,13 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: "#fff" },
   headerSub: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
   scrollContent: { padding: 14, gap: 12 },
+  topActionBar: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
   dateCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -532,18 +549,20 @@ const styles = StyleSheet.create({
   stepperLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   stepperControls: { flexDirection: "row", alignItems: "center", gap: 10 },
   stepBtn: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 38,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
   stepInput: {
-    width: 58,
-    height: 34,
+    width: 60,
+    height: 38,
     borderRadius: 8,
     borderWidth: 1,
     textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 15,
     fontFamily: "Inter_700Bold",
     paddingVertical: 0,

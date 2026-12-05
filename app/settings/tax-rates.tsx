@@ -4,6 +4,7 @@ import {
   ScreenHeader,
   SectionHeader,
 } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { Text, TextInput } from "@/components/ScaledText";
 import { getCardStyle } from "@/constants/colors";
 import { useActivityLog } from "@/context/ActivityLogContext";
@@ -130,7 +131,7 @@ export default function TaxRatesSetupScreen() {
         showBack
       />
 
-      <ScrollView
+      <KeyboardAwareScrollViewCompat
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: Platform.OS === "web" ? 40 : insets.bottom + 24 },
@@ -140,7 +141,9 @@ export default function TaxRatesSetupScreen() {
       >
         <View style={[getCardStyle(isDark, 18), styles.card]}>
           <View style={styles.cardTopRow}>
-            <SectionHeader>TAX PERCENTAGES (0 – 100%)</SectionHeader>
+            <SectionHeader style={styles.sectionHeader}>
+              TAX PERCENTAGES (0 – 100%)
+            </SectionHeader>
             <TouchableOpacity
               onPress={handleResetDefaults}
               style={[
@@ -305,7 +308,7 @@ export default function TaxRatesSetupScreen() {
             Changes apply to NEW orders only. Old orders in Archive keep their saved rates and totals unchanged.
           </Text>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
 
       {/* Confirmation Modal */}
       <Modal
@@ -394,11 +397,18 @@ const styles = StyleSheet.create({
   },
   cardTopRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
   },
+  sectionHeader: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 150,
+  },
   resetPill: {
+    flexShrink: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,

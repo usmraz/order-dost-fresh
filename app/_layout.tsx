@@ -14,6 +14,7 @@ import * as SystemUI from "expo-system-ui";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { applyGlobalFontScalingCap, Text } from "@/components/ScaledText";
@@ -25,6 +26,7 @@ import { ActivityLogProvider } from "@/context/ActivityLogContext";
 import { AppDataProvider, useAppData } from "@/context/AppDataContext";
 import { LicenseProvider } from "@/context/LicenseContext";
 import { OrderProvider } from "@/context/OrderContext";
+import { ProductReturnsProvider } from "@/context/ProductReturnsContext";
 import { SalesTargetProvider } from "@/context/SalesTargetContext";
 import { StockProvider } from "@/context/StockContext";
 import { TaxRatesProvider } from "@/context/TaxRatesContext";
@@ -154,6 +156,9 @@ function RootLayoutNav({
         <Stack.Screen name="stock-sales" options={{ headerShown: false }} />
         <Stack.Screen name="stock-manual" options={{ headerShown: false }} />
         <Stack.Screen name="stock-photo" options={{ headerShown: false }} />
+        <Stack.Screen name="product-returns" options={{ headerShown: false }} />
+        <Stack.Screen name="product-return-form" options={{ headerShown: false }} />
+        <Stack.Screen name="product-return-detail" options={{ headerShown: false }} />
         <Stack.Screen name="settings/products" options={{ headerShown: false }} />
         <Stack.Screen name="settings/bulk-tax" options={{ headerShown: false }} />
         <Stack.Screen name="settings/tax-rates" options={{ headerShown: false }} />
@@ -509,34 +514,38 @@ export default function RootLayout() {
   // Approved (active, trial, or offline) — load app normally
   return (
     <SafeAreaProvider>
-      <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <AppDataProvider>
-            <StockProvider>
-              <SalesTargetProvider>
-                <TaxRatesProvider>
-                  <ThemeProvider>
-                    <OrderProvider>
-                      <ActivityLogProvider>
-                        <LicenseProvider
-                          deviceId={deviceId}
-                          licenseStatus={licenseStatus}
-                          checkAgain={handleTrialCheckAgain}
-                        >
-                          <ThemedAppShell
-                            licenseStatus={licenseStatus}
-                            onCheckAgain={handleTrialCheckAgain}
-                          />
-                        </LicenseProvider>
-                      </ActivityLogProvider>
-                    </OrderProvider>
-                  </ThemeProvider>
-                </TaxRatesProvider>
-              </SalesTargetProvider>
-            </StockProvider>
-          </AppDataProvider>
-        </QueryClientProvider>
-      </ErrorBoundary>
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+        <ErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <AppDataProvider>
+              <StockProvider>
+                <ProductReturnsProvider>
+                  <SalesTargetProvider>
+                    <TaxRatesProvider>
+                      <ThemeProvider>
+                        <OrderProvider>
+                          <ActivityLogProvider>
+                            <LicenseProvider
+                              deviceId={deviceId}
+                              licenseStatus={licenseStatus}
+                              checkAgain={handleTrialCheckAgain}
+                            >
+                              <ThemedAppShell
+                                licenseStatus={licenseStatus}
+                                onCheckAgain={handleTrialCheckAgain}
+                              />
+                            </LicenseProvider>
+                          </ActivityLogProvider>
+                        </OrderProvider>
+                      </ThemeProvider>
+                    </TaxRatesProvider>
+                  </SalesTargetProvider>
+                </ProductReturnsProvider>
+              </StockProvider>
+            </AppDataProvider>
+          </QueryClientProvider>
+        </ErrorBoundary>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

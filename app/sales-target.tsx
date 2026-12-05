@@ -4,6 +4,7 @@ import {
   ScreenHeader,
   SectionHeader,
 } from "@/components/DesignSystem";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { Text, TextInput } from "@/components/ScaledText";
 import { getCardStyle } from "@/constants/colors";
 import { CATEGORIES } from "@/constants/defaultData";
@@ -217,7 +218,8 @@ export default function SalesTargetScreen() {
         showBack
       />
 
-      <ScrollView
+      <KeyboardAwareScrollViewCompat
+        headerHeight={64}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scrollContent,
@@ -728,7 +730,7 @@ export default function SalesTargetScreen() {
           iconName="check"
           onPress={handleSave}
         />
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
     </ScreenBackground>
   );
 }
@@ -825,6 +827,8 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontVariant: ["tabular-nums"],
     paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
   },
   helperText: { fontSize: 12, fontFamily: "Inter_500Medium", lineHeight: 17 },
 
@@ -862,6 +866,8 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontVariant: ["tabular-nums"],
     paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
   },
 
   optionalTabsRow: { flexDirection: "row", gap: 8 },
@@ -914,5 +920,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_500Medium",
     paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
   },
 });
