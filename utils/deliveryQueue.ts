@@ -1,6 +1,77 @@
 import type { ArchivedOrder } from "@/context/AppDataContext";
 import { isOrderSuperseded } from "@/context/AppDataContext";
 import { sortByDate, SortDirection } from "@/utils/sortPreferences";
+import type { CreateBatchInput } from "@/utils/stock";
+
+export interface DeliveryBatchEntryDraft {
+  id: string;
+  batchNoText: string;
+  expiryDate: string | null;
+  qtyText: string;
+}
+
+/**
+ * Sum valid positive pack quantities across batch entries for a product row.
+ */
+export function sumBatchEntryQty(
+  batches: readonly DeliveryBatchEntryDraft[]
+): number {
+  let total = 0;
+  for (const b of batches) {
+    const parsed = parseInt(b.qtyText, 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      total += parsed;
+    }
+  }
+  return total;
+}
+
+/**
+ * Build independent CreateBatchInput records for a delivery check row.
+ * Preserves single-batch behaviour when there is only 1 entry, and emits one
+ * independent record per positive-quantity entry when multiple batches exist.
+ */
+export function buildDeliveryBatchInputsForRow(params: {
+  productCode: string;
+  productName: string;
+  receivedText: string;
+  batches: readonly DeliveryBatchEntryDraft[];
+  orderDate: string;
+  deliveryDate: string;
+}): CreateBatchInput[] {
+  if (params.batches.length <= 1) {
+    const receivedQty = parseInt(params.receivedText, 10);
+    if (isNaN(receivedQty) || receivedQty <= 0) return [];
+    const single = params.batches[0];
+    return [
+      {
+        productCode: params.productCode,
+        productName: params.productName,
+        batchNoInput: single?.batchNoText ?? "",
+        quantityReceived: receivedQty,
+        expiryDate: single?.expiryDate ?? null,
+        orderDate: params.orderDate,
+        deliveryDate: params.deliveryDate,
+      },
+    ];
+  }
+
+  const inputs: CreateBatchInput[] = [];
+  for (const entry of params.batches) {
+    const qty = parseInt(entry.qtyText, 10);
+    if (isNaN(qty) || qty <= 0) continue;
+    inputs.push({
+      productCode: params.productCode,
+      productName: params.productName,
+      batchNoInput: entry.batchNoText,
+      quantityReceived: qty,
+      expiryDate: entry.expiryDate,
+      orderDate: params.orderDate,
+      deliveryDate: params.deliveryDate,
+    });
+  }
+  return inputs;
+}
 
 export type DeliveryQueueRowStatus = "Checked" | "Partial" | "Not Checked";
 

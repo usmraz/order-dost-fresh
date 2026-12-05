@@ -13,10 +13,13 @@ import { useStock } from "@/context/StockContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
 import {
+  buildDeliveryBatchInputsForRow,
+  DeliveryBatchEntryDraft,
   getDeliveryProgress,
   getDeliveryQueueRowStatus,
   getNextPendingOrderAfterSave,
   getPendingDeliveryOrders,
+  sumBatchEntryQty,
 } from "@/utils/deliveryQueue";
 import { cartonsToPacks } from "@/utils/packQuantity";
 import { codesMatch, formatStockDate } from "@/utils/stock";
@@ -55,8 +58,7 @@ interface RowState {
   receivedText: string;
   reason?: DeliveryShortageReason;
   absPolicyId?: string | null;
-  batchNoText: string;
-  expiryDate: string | null;
+  batches: DeliveryBatchEntryDraft[];
 }
 
 function fmt(n: number) {
@@ -130,7 +132,10 @@ export default function DeliveryCheckScreen() {
 
   const [rows, setRows] = useState<RowState[]>([]);
   const [reasonPickerCode, setReasonPickerCode] = useState<string | null>(null);
-  const [expiryPickerCode, setExpiryPickerCode] = useState<string | null>(null);
+  const [expiryPickerTarget, setExpiryPickerTarget] = useState<{
+    productCode: string;
+    batchId: string;
+  } | null>(null);
   const [validationError, setValidationError] = useState<string>("");
   const [savedToastVisible, setSavedToastVisible] = useState(false);
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -148,7 +153,7 @@ export default function DeliveryCheckScreen() {
     if (!order) return;
     setValidationError("");
     setReasonPickerCode(null);
-    setExpiryPickerCode(null);
+    setExpiryPickerTarget(null);
     setRows(
       order.items.map((item) => {
         const existing = order.deliveryCheck?.items.find(
@@ -168,8 +173,14 @@ export default function DeliveryCheckScreen() {
           receivedText: String(initialQty),
           reason: existing?.reason,
           absPolicyId: item.absPolicyId,
-          batchNoText: "",
-          expiryDate: null,
+          batches: [
+            {
+              id: `${item.productCode}_1`,
+              batchNoText: "",
+              expiryDate: null,
+              qtyText: String(initialQty),
+            },
+          ],
         };
       })
     );
@@ -203,11 +214,22 @@ export default function DeliveryCheckScreen() {
     setValidationError("");
     setRows((prev) =>
       prev.map((row) => {
-        if (row.productCode !== productCode) return row;
+        if (row.productCode !== productCode || row.batches.length > 1) return row;
         const parsed = parseInt(cleaned, 10);
         const keepReason =
           !isNaN(parsed) && parsed < row.expectedPacks ? row.reason : undefined;
-        return { ...row, receivedText: cleaned, reason: keepReason };
+        const firstBatch = row.batches[0] ?? {
+          id: `${productCode}_1`,
+          batchNoText: "",
+          expiryDate: null,
+          qtyText: cleaned,
+        };
+        return {
+          ...row,
+          receivedText: cleaned,
+          reason: keepReason,
+          batches: [{ ...firstBatch, qtyText: cleaned }],
+        };
       })
     );
   };
@@ -218,10 +240,17 @@ export default function DeliveryCheckScreen() {
     setRows((prev) =>
       prev.map((row) => {
         if (row.productCode !== productCode) return row;
+        const firstBatch = row.batches[0] ?? {
+          id: `${productCode}_1`,
+          batchNoText: "",
+          expiryDate: null,
+          qtyText: String(row.expectedPacks),
+        };
         return {
           ...row,
           receivedText: String(row.expectedPacks),
           reason: undefined,
+          batches: [{ ...firstBatch, qtyText: String(row.expectedPacks) }],
         };
       })
     );
@@ -231,11 +260,20 @@ export default function DeliveryCheckScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setValidationError("");
     setRows((prev) =>
-      prev.map((row) => ({
-        ...row,
-        receivedText: String(row.expectedPacks),
-        reason: undefined,
-      }))
+      prev.map((row) => {
+        const firstBatch = row.batches[0] ?? {
+          id: `${row.productCode}_1`,
+          batchNoText: "",
+          expiryDate: null,
+          qtyText: String(row.expectedPacks),
+        };
+        return {
+          ...row,
+          receivedText: String(row.expectedPacks),
+          reason: undefined,
+          batches: [{ ...firstBatch, qtyText: String(row.expectedPacks) }],
+        };
+      })
     );
   };
 
@@ -250,21 +288,125 @@ export default function DeliveryCheckScreen() {
     setReasonPickerCode(null);
   };
 
-  const handleBatchNoChange = (productCode: string, batchNoText: string) => {
+  const handleBatchNoChange = (
+    productCode: string,
+    batchId: string,
+    batchNoText: string
+  ) => {
     setRows((prev) =>
       prev.map((row) =>
-        row.productCode === productCode ? { ...row, batchNoText } : row
+        row.productCode === productCode
+          ? {
+              ...row,
+              batches: row.batches.map((b) =>
+                b.id === batchId ? { ...b, batchNoText } : b
+              ),
+            }
+          : row
       )
     );
   };
 
-  const handleExpirySelect = (productCode: string, expiryDate: string | null) => {
+  const handleBatchExpirySelect = (
+    productCode: string,
+    batchId: string,
+    expiryDate: string | null
+  ) => {
     setRows((prev) =>
       prev.map((row) =>
-        row.productCode === productCode ? { ...row, expiryDate } : row
+        row.productCode === productCode
+          ? {
+              ...row,
+              batches: row.batches.map((b) =>
+                b.id === batchId ? { ...b, expiryDate } : b
+              ),
+            }
+          : row
       )
     );
-    setExpiryPickerCode(null);
+    setExpiryPickerTarget(null);
+  };
+
+  const handleBatchQtyChange = (
+    productCode: string,
+    batchId: string,
+    text: string
+  ) => {
+    const cleaned = text.replace(/[^0-9]/g, "");
+    setValidationError("");
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.productCode !== productCode) return row;
+        const nextBatches = row.batches.map((b) =>
+          b.id === batchId ? { ...b, qtyText: cleaned } : b
+        );
+        const totalReceived = sumBatchEntryQty(nextBatches);
+        const keepReason =
+          totalReceived < row.expectedPacks ? row.reason : undefined;
+        return {
+          ...row,
+          batches: nextBatches,
+          receivedText: String(totalReceived),
+          reason: keepReason,
+        };
+      })
+    );
+  };
+
+  const handleAddBatchEntry = (productCode: string) => {
+    Haptics.selectionAsync();
+    setValidationError("");
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.productCode !== productCode) return row;
+        const syncedFirst =
+          row.batches.length === 1
+            ? [{ ...row.batches[0], qtyText: row.receivedText }]
+            : row.batches;
+        const nextBatches: DeliveryBatchEntryDraft[] = [
+          ...syncedFirst,
+          {
+            id: `${productCode}_${Date.now()}_${syncedFirst.length + 1}`,
+            batchNoText: "",
+            expiryDate: null,
+            qtyText: "",
+          },
+        ];
+        const totalReceived = sumBatchEntryQty(nextBatches);
+        return {
+          ...row,
+          batches: nextBatches,
+          receivedText: String(totalReceived),
+        };
+      })
+    );
+  };
+
+  const handleRemoveBatchEntry = (productCode: string, batchId: string) => {
+    Haptics.selectionAsync();
+    setValidationError("");
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.productCode !== productCode || row.batches.length <= 1) return row;
+        const nextBatches = row.batches.filter((b) => b.id !== batchId);
+        const totalReceived =
+          nextBatches.length === 1
+            ? parseInt(nextBatches[0].qtyText, 10) || 0
+            : sumBatchEntryQty(nextBatches);
+        const nextReceivedText =
+          nextBatches.length === 1 && nextBatches[0].qtyText.trim() !== ""
+            ? nextBatches[0].qtyText
+            : String(totalReceived);
+        const keepReason =
+          totalReceived < row.expectedPacks ? row.reason : undefined;
+        return {
+          ...row,
+          batches: nextBatches,
+          receivedText: nextReceivedText,
+          reason: keepReason,
+        };
+      })
+    );
   };
 
   const handleSave = () => {
@@ -273,6 +415,24 @@ export default function DeliveryCheckScreen() {
     if (!wasPending && savedToastVisible) return;
 
     for (const row of rows) {
+      if (row.batches.length > 1) {
+        for (let i = 0; i < row.batches.length; i++) {
+          const b = row.batches[i];
+          const bQty = parseInt(b.qtyText, 10);
+          if (b.qtyText.trim() === "" || isNaN(bQty) || bQty <= 0) {
+            setValidationError(
+              `Enter received quantity for ${row.productName} (Batch ${i + 1})`
+            );
+            confirmAction(
+              "Missing Quantity",
+              `Please enter a valid received quantity for ${row.productName} (Batch ${i + 1}).`,
+              () => {},
+              "OK"
+            );
+            return;
+          }
+        }
+      }
       if (row.receivedText.trim() === "") {
         setValidationError(`Enter received quantity for ${row.productName}`);
         confirmAction(
@@ -332,21 +492,16 @@ export default function DeliveryCheckScreen() {
         items: checkedItems,
       });
 
-      const batchInputs = rows
-        .map((row) => {
-          const receivedQty = parseInt(row.receivedText, 10);
-          if (isNaN(receivedQty) || receivedQty <= 0) return null;
-          return {
-            productCode: row.productCode,
-            productName: row.productName,
-            batchNoInput: row.batchNoText,
-            quantityReceived: receivedQty,
-            expiryDate: row.expiryDate,
-            orderDate: order.date,
-            deliveryDate: checkedAt,
-          };
+      const batchInputs = rows.flatMap((row) =>
+        buildDeliveryBatchInputsForRow({
+          productCode: row.productCode,
+          productName: row.productName,
+          receivedText: row.receivedText,
+          batches: row.batches,
+          orderDate: order.date,
+          deliveryDate: checkedAt,
         })
-        .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+      );
 
       if (batchInputs.length > 0) {
         addDeliveryBatches(batchInputs);
@@ -794,13 +949,14 @@ export default function DeliveryCheckScreen() {
                     onChangeText={(text) => handleReceivedChange(row.productCode, text)}
                     keyboardType="numeric"
                     selectTextOnFocus
-                    editable={!isReadOnly}
+                    editable={!isReadOnly && row.batches.length === 1}
                     style={[
                       styles.qtyInput,
                       {
                         color: colors.foreground,
                         borderColor: !hasValidQty ? colors.destructive : colors.border,
-                        backgroundColor: colors.background,
+                        backgroundColor:
+                          row.batches.length > 1 ? colors.secondary : colors.background,
                       },
                     ]}
                   />
@@ -871,82 +1027,153 @@ export default function DeliveryCheckScreen() {
                 </View>
               )}
 
-              {!isReadOnly && hasValidQty && parsedReceived > 0 && (
-                <View style={[styles.batchRow, { borderTopColor: colors.border }]}>
-                  <View style={styles.batchField}>
-                    <Text style={[styles.batchFieldLabel, { color: colors.mutedForeground }]}>
-                      Batch No (Optional)
-                    </Text>
-                    <TextInput
-                      value={row.batchNoText}
-                      onChangeText={(text) => handleBatchNoChange(row.productCode, text)}
-                      placeholder="Auto B-001..."
-                      placeholderTextColor={colors.mutedForeground}
-                      autoCapitalize="characters"
-                      style={[
-                        styles.batchInput,
-                        {
-                          color: colors.foreground,
-                          borderColor: colors.border,
-                          backgroundColor: colors.background,
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  <View style={styles.batchField}>
-                    <Text style={[styles.batchFieldLabel, { color: colors.mutedForeground }]}>
-                      Expiry Date (Optional)
-                    </Text>
-                    <View style={styles.expiryPickerRow}>
-                      <TouchableOpacity
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          setExpiryPickerCode(row.productCode);
-                        }}
+              {!isReadOnly && (row.batches.length > 1 || (hasValidQty && parsedReceived > 0)) &&
+                row.batches.map((batch, batchIndex) => (
+                  <View
+                    key={batch.id}
+                    style={[styles.batchRow, { borderTopColor: colors.border }]}
+                  >
+                    <View style={styles.batchField}>
+                      <Text style={[styles.batchFieldLabel, { color: colors.mutedForeground }]}>
+                        Batch No (Optional)
+                      </Text>
+                      <TextInput
+                        value={batch.batchNoText}
+                        onChangeText={(text) =>
+                          handleBatchNoChange(row.productCode, batch.id, text)
+                        }
+                        placeholder="Auto B-001..."
+                        placeholderTextColor={colors.mutedForeground}
+                        autoCapitalize="characters"
                         style={[
-                          styles.expiryBtn,
+                          styles.batchInput,
                           {
-                            borderColor: row.expiryDate ? colors.primary : colors.border,
+                            color: colors.foreground,
+                            borderColor: colors.border,
                             backgroundColor: colors.background,
                           },
                         ]}
-                        activeOpacity={0.8}
-                      >
-                        <Feather
-                          name="calendar"
-                          size={13}
-                          color={row.expiryDate ? colors.primary : colors.mutedForeground}
-                        />
-                        <Text
+                      />
+                    </View>
+
+                    <View style={styles.batchField}>
+                      <Text style={[styles.batchFieldLabel, { color: colors.mutedForeground }]}>
+                        Expiry Date (Optional)
+                      </Text>
+                      <View style={styles.expiryPickerRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setExpiryPickerTarget({
+                              productCode: row.productCode,
+                              batchId: batch.id,
+                            });
+                          }}
                           style={[
-                            styles.expiryBtnText,
+                            styles.expiryBtn,
                             {
-                              color: row.expiryDate
-                                ? colors.foreground
-                                : colors.mutedForeground,
+                              borderColor: batch.expiryDate ? colors.primary : colors.border,
+                              backgroundColor: colors.background,
                             },
                           ]}
-                          numberOfLines={1}
+                          activeOpacity={0.8}
                         >
-                          {row.expiryDate ? formatStockDate(row.expiryDate) : "Skip / Pick Date"}
+                          <Feather
+                            name="calendar"
+                            size={13}
+                            color={batch.expiryDate ? colors.primary : colors.mutedForeground}
+                          />
+                          <Text
+                            style={[
+                              styles.expiryBtnText,
+                              {
+                                color: batch.expiryDate
+                                  ? colors.foreground
+                                  : colors.mutedForeground,
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {batch.expiryDate
+                              ? formatStockDate(batch.expiryDate)
+                              : "Skip / Pick Date"}
+                          </Text>
+                        </TouchableOpacity>
+                        {batch.expiryDate && (
+                          <TouchableOpacity
+                            onPress={() =>
+                              handleBatchExpirySelect(row.productCode, batch.id, null)
+                            }
+                            style={[
+                              styles.expiryClearBtn,
+                              { backgroundColor: colors.secondary, borderColor: colors.border },
+                            ]}
+                          >
+                            <Feather name="x" size={13} color={colors.mutedForeground} />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+
+                    {row.batches.length > 1 && (
+                      <View style={styles.batchQtyField}>
+                        <Text style={[styles.batchFieldLabel, { color: colors.mutedForeground }]}>
+                          Packs
                         </Text>
-                      </TouchableOpacity>
-                      {row.expiryDate && (
-                        <TouchableOpacity
-                          onPress={() => handleExpirySelect(row.productCode, null)}
+                        <TextInput
+                          value={batch.qtyText}
+                          onChangeText={(text) =>
+                            handleBatchQtyChange(row.productCode, batch.id, text)
+                          }
+                          placeholder="0"
+                          placeholderTextColor={colors.mutedForeground}
+                          keyboardType="numeric"
+                          selectTextOnFocus
                           style={[
-                            styles.expiryClearBtn,
+                            styles.batchQtyInput,
+                            {
+                              color: colors.foreground,
+                              borderColor:
+                                batch.qtyText.trim() === "" ||
+                                (parseInt(batch.qtyText, 10) || 0) <= 0
+                                  ? colors.destructive
+                                  : colors.border,
+                              backgroundColor: colors.background,
+                            },
+                          ]}
+                        />
+                      </View>
+                    )}
+
+                    <View style={styles.batchActionWrap}>
+                      {batchIndex === 0 ? (
+                        <TouchableOpacity
+                          onPress={() => handleAddBatchEntry(row.productCode)}
+                          accessibilityLabel={`Add batch for ${row.productName}`}
+                          style={[
+                            styles.batchActionBtn,
                             { backgroundColor: colors.secondary, borderColor: colors.border },
                           ]}
+                          activeOpacity={0.8}
                         >
-                          <Feather name="x" size={13} color={colors.mutedForeground} />
+                          <Feather name="plus" size={14} color={colors.primary} />
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() => handleRemoveBatchEntry(row.productCode, batch.id)}
+                          accessibilityLabel={`Remove batch ${batchIndex + 1} for ${row.productName}`}
+                          style={[
+                            styles.batchActionBtn,
+                            { backgroundColor: colors.secondary, borderColor: colors.border },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Feather name="x" size={14} color={colors.mutedForeground} />
                         </TouchableOpacity>
                       )}
                     </View>
                   </View>
-                </View>
-              )}
+                ))}
             </View>
           );
         })}
@@ -1054,17 +1281,28 @@ export default function DeliveryCheckScreen() {
       </Modal>
       {/* Expiry Calendar Picker Modal */}
       <CalendarPickerModal
-        visible={expiryPickerCode !== null}
+        visible={expiryPickerTarget !== null}
         title="Expiry Date (Optional)"
-        value={rows.find((r) => r.productCode === expiryPickerCode)?.expiryDate ?? null}
+        value={
+          expiryPickerTarget
+            ? rows
+                .find((r) => r.productCode === expiryPickerTarget.productCode)
+                ?.batches.find((b) => b.id === expiryPickerTarget.batchId)
+                ?.expiryDate ?? null
+            : null
+        }
         allowClear
         clearLabel="Skip (Expiry Not Entered)"
         onSelect={(ymd) => {
-          if (expiryPickerCode) {
-            handleExpirySelect(expiryPickerCode, ymd);
+          if (expiryPickerTarget) {
+            handleBatchExpirySelect(
+              expiryPickerTarget.productCode,
+              expiryPickerTarget.batchId,
+              ymd
+            );
           }
         }}
-        onClose={() => setExpiryPickerCode(null)}
+        onClose={() => setExpiryPickerTarget(null)}
       />
     </ScreenBackground>
   );
@@ -1336,6 +1574,25 @@ const styles = StyleSheet.create({
   },
   expiryBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold", flex: 1 },
   expiryClearBtn: {
+    width: 32,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  batchQtyField: { width: 54, gap: 4 },
+  batchQtyInput: {
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    textAlign: "center",
+    fontSize: 12,
+    fontFamily: "Inter_700Bold",
+  },
+  batchActionWrap: { justifyContent: "flex-end" },
+  batchActionBtn: {
     width: 32,
     height: 36,
     borderRadius: 8,
