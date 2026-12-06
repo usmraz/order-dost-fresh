@@ -1359,8 +1359,8 @@ export default function BackupManagerScreen() {
                   { backgroundColor: `${colors.warning}18`, borderColor: colors.warning },
                 ]}
               >
-                <Feather name="shield" size={16} color="#b8860b" />
-                <Text style={[styles.warningText, { color: "#b8860b" }]}>
+                <Feather name="shield" size={16} color={colors.amberText} />
+                <Text style={[styles.warningText, { color: colors.amberText }]}>
                   Safety auto-backup: Your current app data will be saved automatically to{" "}
                   {DISPLAY_DOWNLOADS_PATH} before restoring.
                 </Text>
@@ -1371,7 +1371,7 @@ export default function BackupManagerScreen() {
                 disabled={!hasRestoreSelection || restoring}
                 style={[
                   styles.primaryBtn,
-                  getPrimaryCtaStyle(false, 52),
+                  getPrimaryCtaStyle(false, 52, isDark),
                   {
                     opacity: !hasRestoreSelection || restoring ? 0.5 : 1,
                   },
@@ -1379,11 +1379,11 @@ export default function BackupManagerScreen() {
                 activeOpacity={0.85}
               >
                 {restoring ? (
-                  <ActivityIndicator size="small" color="#0B1120" />
+                  <ActivityIndicator size="small" color={colors.primaryCtaText} />
                 ) : (
-                  <Feather name="check" size={17} color="#0B1120" />
+                  <Feather name="check" size={17} color={colors.primaryCtaText} />
                 )}
-                <Text style={styles.primaryBtnText}>
+                <Text style={[styles.primaryBtnText, { color: colors.primaryCtaText }]}>
                   {restoring ? "Restoring..." : "Confirm Restore"}
                 </Text>
               </TouchableOpacity>

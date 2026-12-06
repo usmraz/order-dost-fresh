@@ -1,85 +1,85 @@
 const colors = {
   light: {
-    text: "#141B2D",
-    tint: "#C2410C",
+    text: "#2D163E",
+    tint: "#4A1D6E",
 
-    background: "#FFF9EF",
-    backgroundEnd: "#FFF9EF",
-    foreground: "#141B2D",
-    titleText: "#141B2D",
+    background: "#FAF5EB",
+    backgroundEnd: "#F5EDE0",
+    foreground: "#2D163E",
+    titleText: "#2D163E",
 
-    card: "#FFFFFF",
-    cardForeground: "#141B2D",
-    cardBorder: "#FFFFFF",
-    cardBorderWidth: 1.5,
+    card: "#FFFDF8",
+    cardForeground: "#2D163E",
+    cardBorder: "#E6DDD0",
+    cardBorderWidth: 1,
 
-    primary: "#FF7A00",
-    primaryGradientEnd: "#FFB800",
-    primaryGlow: "#FF7A00",
-    primaryCtaStart: "#FF7A00",
-    primaryCtaEnd: "#FFB800",
-    primaryCtaText: "#141B2D",
+    primary: "#4A1D6E",
+    primaryGradientEnd: "#652B94",
+    primaryGlow: "#4A1D6E",
+    primaryCtaStart: "#4A1D6E",
+    primaryCtaEnd: "#652B94",
+    primaryCtaText: "#FFFFFF",
     primaryForeground: "#FFFFFF",
-    primaryText: "#C2410C",
+    primaryText: "#4A1D6E",
 
-    secondary: "#FFF1E5",
-    secondaryForeground: "#C2410C",
+    secondary: "#F2EAE0",
+    secondaryForeground: "#4A1D6E",
 
-    muted: "#FFF1E5",
-    mutedForeground: "#5A6582",
+    muted: "#F3ECE0",
+    mutedForeground: "#6B5878",
 
-    accent: "#FFB800",
-    accentForeground: "#141B2D",
+    accent: "#F5B700",
+    accentForeground: "#2D163E",
 
     destructive: "#DC2626",
     destructiveForeground: "#FFFFFF",
     destructiveTintBg: "#FEE2E2",
 
-    info: "#FF7A00",
+    info: "#4A1D6E",
     infoForeground: "#FFFFFF",
 
-    border: "#FFF1E5",
-    divider: "#FFF1E5",
-    input: "#E6D7C3",
+    border: "#E0D5C5",
+    divider: "#EAE1D3",
+    input: "#C5B6A2",
     inputBg: "#FFFFFF",
 
-    headerBg: "#FFF9EF",
-    headerBorder: "#FFF9EF",
-    headerText: "#141B2D",
+    headerBg: "#FAF5EB",
+    headerBorder: "#EAE1D3",
+    headerText: "#2D163E",
 
-    tabBarBg: "#FFF9EF",
-    tabBarBorder: "#FFF1E5",
-    tabActivePill: "#FFF1E5",
-    tabActive: "#FF7A00",
-    tabInactive: "#5A6582",
+    tabBarBg: "#FFFDF8",
+    tabBarBorder: "#E6DDD0",
+    tabActivePill: "#FCEEB5",
+    tabActive: "#4A1D6E",
+    tabInactive: "#6B5878",
 
-    success: "#16A34A",
+    success: "#15803D",
     successForeground: "#FFFFFF",
-    successText: "#16A34A",
+    successText: "#15803D",
     successTintBg: "#DCFCE7",
 
-    warning: "#C2410C",
-    warningForeground: "#141B2D",
-    warningTintBg: "#FFF1E5",
-    amberText: "#C2410C",
+    warning: "#B45309",
+    warningForeground: "#2D163E",
+    warningTintBg: "#FEF3C7",
+    amberText: "#B45309",
 
-    categoryBadgeBg: "#FFF1E5",
-    categoryBadgeText: "#C2410C",
+    categoryBadgeBg: "#EFE4F7",
+    categoryBadgeText: "#4A1D6E",
 
-    surface: "#FFFFFF",
-    surfaceElevated: "#FFFFFF",
-    surfaceInner: "#FFF9EF",
+    surface: "#FFFDF8",
+    surfaceElevated: "#FFFDF8",
+    surfaceInner: "#F3ECE0",
 
-    tileBg: "#FFFFFF",
-    tileBorder: "rgba(255,255,255,0.95)",
-    tileIcon: "#141B2D",
-    sectionHeading: "#C2410C",
-    pillBg: "#FFF1E5",
-    pillText: "#C2410C",
-    heroAccent: "#C2410C",
-    heroTintBg: "#FFF1E5",
-    clockBadgeBg: "#FF7A00",
-    clockBadgeIcon: "#FFFFFF",
+    tileBg: "#FFFDF8",
+    tileBorder: "#E6DDD0",
+    tileIcon: "#4A1D6E",
+    sectionHeading: "#4A1D6E",
+    pillBg: "#F2EAE0",
+    pillText: "#4A1D6E",
+    heroAccent: "#4A1D6E",
+    heroTintBg: "#EFE4F7",
+    clockBadgeBg: "#F5C928",
+    clockBadgeIcon: "#281A30",
   },
 
   dark: {
@@ -121,18 +121,18 @@ const colors = {
     info: "#29B6F6",
     infoForeground: "#FFFFFF",
 
-    border: "rgba(255,255,255,0.1)",
+    border: "rgba(255,255,255,0.12)",
     divider: "rgba(255,255,255,0.08)",
-    input: "rgba(255,255,255,0.14)",
+    input: "rgba(255,255,255,0.22)",
     inputBg: "#181F2E",
 
     headerBg: "#101522",
     headerBorder: "rgba(255,255,255,0.08)",
     headerText: "#FFFFFF",
 
-    tabBarBg: "#101522",
-    tabBarBorder: "rgba(255,255,255,0.1)",
-    tabActivePill: "rgba(255,184,0,0.14)",
+    tabBarBg: "#141B2D",
+    tabBarBorder: "rgba(255,255,255,0.12)",
+    tabActivePill: "rgba(255,184,0,0.16)",
     tabActive: "#FFB800",
     tabInactive: "#94A3B8",
 
@@ -179,22 +179,22 @@ export function getCardStyle(isDark: boolean, padding = 18) {
     borderWidth: c.cardBorderWidth,
     borderColor: c.cardBorder,
     padding,
-    shadowColor: isDark ? "#000000" : "#2E3A59",
+    shadowColor: isDark ? "#000000" : "#2D163E",
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: isDark ? 0.28 : 0.06,
+    shadowOpacity: isDark ? 0.30 : 0.09,
     shadowRadius: 14,
     elevation: isDark ? 4 : 3,
     ...(process.env.EXPO_OS !== "ios"
       ? {
           boxShadow: isDark
-            ? "0 6px 14px rgba(0, 0, 0, 0.28)"
-            : "0 6px 14px rgba(46, 58, 89, 0.06)",
+            ? "0 6px 14px rgba(0, 0, 0, 0.32), -2px -2px 6px rgba(255, 255, 255, 0.03)"
+            : "0 6px 14px rgba(45, 22, 62, 0.09), -3px -3px 8px rgba(255, 255, 255, 0.85)",
         }
       : {}),
   };
 }
 
-export function getTileStyle(isDark: boolean, size?: number) {
+export function getTileStyle(isDark: boolean, size?: number, pressed = false) {
   const c = isDark ? colors.dark : colors.light;
   return {
     ...(size ? { width: size, height: size } : {}),
@@ -203,40 +203,93 @@ export function getTileStyle(isDark: boolean, size?: number) {
     backgroundColor: c.tileBg,
     borderWidth: 1,
     borderColor: c.tileBorder,
-    shadowColor: isDark ? "#000000" : "#2E3A59",
-    shadowOffset: { width: 0, height: isDark ? 8 : 6 },
-    shadowOpacity: isDark ? 0.35 : 0.08,
-    shadowRadius: 12,
-    elevation: isDark ? 6 : 3,
+    shadowColor: isDark ? "#000000" : "#2D163E",
+    shadowOffset: { width: 0, height: pressed ? 2 : isDark ? 8 : 5 },
+    shadowOpacity: pressed ? (isDark ? 0.18 : 0.05) : isDark ? 0.36 : 0.11,
+    shadowRadius: pressed ? 4 : 12,
+    elevation: pressed ? 1 : isDark ? 6 : 4,
     ...(process.env.EXPO_OS !== "ios"
       ? {
-          boxShadow: isDark
-            ? "0 8px 12px rgba(0, 0, 0, 0.35)"
-            : "0 6px 12px rgba(46, 58, 89, 0.08)",
+          boxShadow: pressed
+            ? isDark
+              ? "inset 0 2px 6px rgba(0, 0, 0, 0.45)"
+              : "inset 0 2px 5px rgba(45, 22, 62, 0.12), inset 0 -1px 3px rgba(255, 255, 255, 0.6)"
+            : isDark
+              ? "0 8px 14px rgba(0, 0, 0, 0.38), -2px -2px 6px rgba(255, 255, 255, 0.04)"
+              : "0 5px 12px rgba(45, 22, 62, 0.11), -3px -3px 8px rgba(255, 255, 255, 0.90)",
         }
       : {}),
+    transform: [{ scale: pressed ? 0.96 : 1 }],
   };
 }
 
-export function getPrimaryCtaStyle(pressed = false, height = 56) {
-  const gradient = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
+export function getEmbossedSurfaceStyle(
+  isDark: boolean,
+  pressed = false,
+  radius = 14
+) {
+  const c = isDark ? colors.dark : colors.light;
+  return {
+    borderRadius: radius,
+    borderCurve: "continuous" as const,
+    borderWidth: 1,
+    borderColor: c.border,
+    shadowColor: isDark ? "#000000" : "#2D163E",
+    shadowOffset: { width: 0, height: pressed ? 1 : 3 },
+    shadowOpacity: pressed ? 0.04 : isDark ? 0.24 : 0.08,
+    shadowRadius: pressed ? 2 : 6,
+    elevation: pressed ? 1 : 2,
+    ...(process.env.EXPO_OS !== "ios"
+      ? {
+          boxShadow: pressed
+            ? isDark
+              ? "inset 0 2px 4px rgba(0, 0, 0, 0.4)"
+              : "inset 0 2px 4px rgba(45, 22, 62, 0.12)"
+            : isDark
+              ? "0 3px 8px rgba(0, 0, 0, 0.26), -1px -1px 3px rgba(255, 255, 255, 0.04)"
+              : "0 3px 8px rgba(45, 22, 62, 0.08), -2px -2px 5px rgba(255, 255, 255, 0.85)",
+        }
+      : {}),
+    transform: [{ scale: pressed ? 0.97 : 1 }],
+  };
+}
+
+export function getPrimaryCtaStyle(
+  pressed = false,
+  height = 56,
+  isDark = false
+) {
+  const c = isDark ? colors.dark : colors.light;
+  const gradient = `linear-gradient(to right, ${c.primaryCtaStart} 0%, ${c.primaryCtaEnd} 100%)`;
   return {
     height,
     borderRadius: 16,
     borderCurve: "continuous" as const,
-    backgroundColor: "#FF7A00",
+    backgroundColor: c.primaryCtaStart,
+    borderWidth: 1,
+    borderColor: isDark
+      ? "rgba(255, 210, 100, 0.35)"
+      : "rgba(255, 255, 255, 0.18)",
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     gap: 8,
     paddingHorizontal: 16,
-    shadowColor: "#FF7A00",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.30,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowColor: isDark ? "#FF7A00" : "#4A1D6E",
+    shadowOffset: { width: 0, height: pressed ? 2 : 6 },
+    shadowOpacity: pressed ? 0.18 : 0.30,
+    shadowRadius: pressed ? 4 : 12,
+    elevation: pressed ? 2 : 6,
     ...(process.env.EXPO_OS !== "ios"
-      ? { boxShadow: "0 6px 12px rgba(255, 122, 0, 0.30)" }
+      ? {
+          boxShadow: pressed
+            ? isDark
+              ? "inset 0 2px 6px rgba(0, 0, 0, 0.35)"
+              : "inset 0 2px 6px rgba(20, 8, 34, 0.45)"
+            : isDark
+              ? "0 6px 14px rgba(255, 122, 0, 0.30), -2px -2px 6px rgba(255, 220, 120, 0.12)"
+              : "0 6px 14px rgba(74, 29, 110, 0.30), -2px -2px 6px rgba(255, 255, 255, 0.35)",
+        }
       : {}),
     transform: [{ scale: pressed ? 0.98 : 1 }],
     ...(process.env.EXPO_OS === "web"

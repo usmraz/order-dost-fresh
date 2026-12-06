@@ -289,8 +289,16 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
             value={qtyText}
             onChangeText={handleCtnsChange}
             keyboardType="numeric"
+            placeholderTextColor={colors.mutedForeground}
             selectTextOnFocus
-            style={[styles.qtyInput, { color: colors.foreground, borderColor: colors.border }]}
+            style={[
+              styles.qtyInput,
+              {
+                color: colors.foreground,
+                backgroundColor: colors.inputBg,
+                borderColor: colors.input,
+              },
+            ]}
           />
           <TouchableOpacity
             onPress={() => {
@@ -318,12 +326,14 @@ function AddItemCard({ product, initialQty, isEdit, onConfirm, onCancel }: AddIt
               value={packsText}
               onChangeText={handlePacksChange}
               keyboardType="numeric"
+              placeholderTextColor={colors.mutedForeground}
               selectTextOnFocus
               style={[
                 styles.qtyInput,
                 {
                   color: colors.foreground,
-                  borderColor: packsError ? colors.destructive : colors.border,
+                  backgroundColor: colors.inputBg,
+                  borderColor: packsError ? colors.destructive : colors.input,
                 },
               ]}
             />
@@ -628,7 +638,7 @@ function OrderItemCard({
             <Text
               style={[
                 styles.orderCardAmount,
-                { color: isDark ? "#FFFFFF" : "#111111" },
+                { color: colors.titleText },
               ]}
               numberOfLines={1}
             >
@@ -651,7 +661,7 @@ function OrderItemCard({
                   {discountRate}%
                 </Text>
               </View>
-              <View style={styles.typePill}>
+              <View style={[styles.typePill, { backgroundColor: colors.primary }]}>
                 <Text style={styles.pillTextWhite} numberOfLines={1}>
                   {orderTypeLabel}
                 </Text>
@@ -665,7 +675,7 @@ function OrderItemCard({
                   onQuantityChange(Math.max(1, item.quantity - 1));
                 }}
                 hitSlop={{ top: 6, bottom: 6, left: 4, right: 2 }}
-                style={styles.hStepBtn}
+                style={[styles.hStepBtn, { backgroundColor: colors.primary }]}
                 activeOpacity={0.8}
               >
                 <Feather name="minus" size={14} color="#FFFFFF" />
@@ -678,7 +688,11 @@ function OrderItemCard({
                 selectTextOnFocus
                 style={[
                   styles.hStepInput,
-                  { borderColor: isDark ? "#4A4A52" : colors.border },
+                  {
+                    backgroundColor: colors.inputBg,
+                    color: colors.foreground,
+                    borderColor: colors.input,
+                  },
                 ]}
               />
               <TouchableOpacity
@@ -687,7 +701,7 @@ function OrderItemCard({
                   onQuantityChange(item.quantity + 1);
                 }}
                 hitSlop={{ top: 6, bottom: 6, left: 2, right: 4 }}
-                style={styles.hStepBtn}
+                style={[styles.hStepBtn, { backgroundColor: colors.primary }]}
                 activeOpacity={0.8}
               >
                 <Feather name="plus" size={14} color="#FFFFFF" />
@@ -1171,7 +1185,7 @@ function SearchResultCard({
         <Text
           style={[
             styles.searchCardPrice,
-            { color: isDark ? "#FFFFFF" : "#111111" },
+            { color: colors.titleText },
           ]}
           numberOfLines={1}
         >
@@ -1187,7 +1201,7 @@ function SearchResultCard({
               {discountRate}%
             </Text>
           </View>
-          <View style={styles.typePill}>
+          <View style={[styles.typePill, { backgroundColor: colors.primary }]}>
             <Text style={styles.pillTextWhite} numberOfLines={1}>
               {orderTypeLabel}
             </Text>
@@ -1198,7 +1212,7 @@ function SearchResultCard({
           <TouchableOpacity
             onPress={onDecrement}
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 2 }}
-            style={styles.hStepBtn}
+            style={[styles.hStepBtn, { backgroundColor: colors.primary }]}
             activeOpacity={0.8}
           >
             <Feather name="minus" size={14} color="#FFFFFF" />
@@ -1211,13 +1225,17 @@ function SearchResultCard({
             selectTextOnFocus
             style={[
               styles.hStepInput,
-              { borderColor: isDark ? "#4A4A52" : colors.border },
+              {
+                backgroundColor: colors.inputBg,
+                color: colors.foreground,
+                borderColor: colors.input,
+              },
             ]}
           />
           <TouchableOpacity
             onPress={onIncrement}
             hitSlop={{ top: 6, bottom: 6, left: 2, right: 4 }}
-            style={styles.hStepBtn}
+            style={[styles.hStepBtn, { backgroundColor: colors.primary }]}
             activeOpacity={0.8}
           >
             <Feather name="plus" size={14} color="#FFFFFF" />
@@ -1779,7 +1797,7 @@ export default function NewOrderScreen() {
         style={[
           styles.stickyFooter,
           {
-            backgroundColor: isDark ? "#101522" : "#FFF9EF",
+            backgroundColor: colors.background,
             borderTopColor: colors.divider,
             paddingBottom: footerBottomPad,
           },
@@ -1820,12 +1838,12 @@ export default function NewOrderScreen() {
               router.push("/(tabs)/sms");
             }}
             style={({ pressed }) => [
-              getPrimaryCtaStyle(pressed, 48),
+              getPrimaryCtaStyle(pressed, 48, isDark),
               { flex: 1, paddingHorizontal: 10 },
             ]}
           >
             <Text
-              style={styles.footerSmsBtnText}
+              style={[styles.footerSmsBtnText, { color: colors.primaryCtaText }]}
               numberOfLines={1}
               ellipsizeMode="tail"
               adjustsFontSizeToFit={false}
@@ -1865,10 +1883,10 @@ export default function NewOrderScreen() {
             <View style={styles.confirmModalActions}>
               <TouchableOpacity
                 onPress={handleConfirmMasterUpdatePermanent}
-                style={[styles.confirmModalBtnPrimary, getPrimaryCtaStyle(false, 44)]}
+                style={[styles.confirmModalBtnPrimary, getPrimaryCtaStyle(false, 44, isDark)]}
                 activeOpacity={0.85}
               >
-                <Text style={styles.confirmModalBtnPrimaryText}>Update Product Master</Text>
+                <Text style={[styles.confirmModalBtnPrimaryText, { color: colors.primaryCtaText }]}>Update Product Master</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleConfirmMasterUpdateOrderOnly}
@@ -2067,7 +2085,19 @@ const styles = StyleSheet.create({
   qtyLabel: { fontSize: 13, fontFamily: "Inter_500Medium", flex: 1, paddingRight: 8 },
   qtyStepper: { flexDirection: "row", alignItems: "center", gap: 8 },
   qtyBtn: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  qtyInput: { width: 72, minHeight: 44, borderRadius: 10, borderWidth: 1, textAlign: "center", fontSize: 18, fontFamily: "Inter_700Bold", paddingVertical: 10, paddingHorizontal: 4 },
+  qtyInput: {
+    width: 72,
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    paddingVertical: 0,
+    paddingHorizontal: 4,
+  },
   packsError: { fontSize: 11, fontFamily: "Inter_500Medium", paddingHorizontal: 4 },
 
   // Add card totals

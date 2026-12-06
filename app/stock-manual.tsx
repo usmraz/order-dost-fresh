@@ -326,8 +326,8 @@ export default function ManualStockUpdateScreen() {
                       styles.actualInput,
                       {
                         color: colors.foreground,
-                        borderColor: diff !== 0 ? colors.primary : colors.border,
-                        backgroundColor: colors.background,
+                        borderColor: diff !== 0 ? colors.primary : colors.input,
+                        backgroundColor: colors.inputBg,
                       },
                     ]}
                   />

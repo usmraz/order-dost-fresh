@@ -63,7 +63,7 @@ export function PriceListUpdateModal({
   onApplyProducts,
   onClose,
 }: PriceListUpdateModalProps) {
-  const { colors } = useTheme();
+  const { isDark, colors } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [confirmedPriceCodes, setConfirmedPriceCodes] = useState<Set<string>>(new Set());
@@ -362,7 +362,7 @@ export function PriceListUpdateModal({
               <Text style={[styles.resultTitle, { color: colors.foreground }]}>
                 Price Updates Applied
               </Text>
-              <Text style={[styles.resultMainLine, { color: colors.primary }]}>
+              <Text style={[styles.resultMainLine, { color: colors.primaryText }]}>
                 Prices Updated: {applyResult.stats.pricesUpdated}, New Added:{" "}
                 {applyResult.stats.newAdded}, Inactivated: {applyResult.stats.inactivated}
               </Text>
@@ -384,10 +384,10 @@ export function PriceListUpdateModal({
               </View>
               <TouchableOpacity
                 onPress={onClose}
-                style={[styles.doneBtn, getPrimaryCtaStyle(false, 50)]}
+                style={[styles.doneBtn, getPrimaryCtaStyle(false, 50, isDark)]}
                 activeOpacity={0.85}
               >
-                <Text style={styles.doneBtnText}>Done</Text>
+                <Text style={[styles.doneBtnText, { color: colors.primaryCtaText }]}>Done</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -427,7 +427,7 @@ export function PriceListUpdateModal({
                   <SummaryLine
                     label="Matched - Price Changed"
                     value={comparison.priceChanged.length}
-                    color="#b8860b"
+                    color={colors.amberText}
                     borderColor={colors.border}
                   />
                   <SummaryLine
@@ -445,7 +445,7 @@ export function PriceListUpdateModal({
                   <SummaryLine
                     label="Code Changed - Same BaseName + Packsize, Different CODE"
                     value={comparison.codeChanged.length}
-                    color="#b8860b"
+                    color={colors.amberText}
                     borderColor={colors.border}
                   />
                   <SummaryLine
@@ -901,7 +901,7 @@ export function PriceListUpdateModal({
                                           </Text>
                                           {entry.priceChanged && entry.oldPrice !== null ? (
                                             <Text
-                                              style={[styles.metaLine, { color: "#b8860b" }]}
+                                              style={[styles.metaLine, { color: colors.amberText }]}
                                             >
                                               Price Changed: {fmtRs(entry.oldPrice)} →{" "}
                                               {fmtRs(entry.newPrice)}
@@ -1088,7 +1088,7 @@ export function PriceListUpdateModal({
                     {/* Sub-list A: Code Changed */}
                     {comparison.codeChanged.length > 0 && (
                       <View style={{ gap: 8 }}>
-                        <Text style={[styles.subGroupTitle, { color: "#b8860b" }]}>
+                        <Text style={[styles.subGroupTitle, { color: colors.amberText }]}>
                           Code Changed ({comparison.codeChanged.length})
                         </Text>
                         {comparison.codeChanged.map((item) => {
@@ -1101,7 +1101,7 @@ export function PriceListUpdateModal({
                                 styles.itemCard,
                                 {
                                   backgroundColor: colors.background,
-                                  borderColor: checked ? "#b8860b" : colors.border,
+                                  borderColor: checked ? colors.amberText : colors.border,
                                 },
                               ]}
                               activeOpacity={0.8}
@@ -1109,7 +1109,7 @@ export function PriceListUpdateModal({
                               <View style={styles.itemRowTop}>
                                 <Checkbox
                                   checked={checked}
-                                  primary="#b8860b"
+                                  primary={colors.amberText}
                                   border={colors.border}
                                 />
                                 <View style={{ flex: 1, gap: 4 }}>
@@ -1461,7 +1461,7 @@ export function PriceListUpdateModal({
                 disabled={applying || unresolvedSamePdfCount > 0}
                 style={[
                   styles.applyBtn,
-                  getPrimaryCtaStyle(false, 52),
+                  getPrimaryCtaStyle(false, 52, isDark),
                   {
                     opacity: applying || unresolvedSamePdfCount > 0 ? 0.55 : 1,
                   },
@@ -1469,11 +1469,11 @@ export function PriceListUpdateModal({
                 activeOpacity={0.85}
               >
                 {applying ? (
-                  <ActivityIndicator size="small" color="#0B1120" />
+                  <ActivityIndicator size="small" color={colors.primaryCtaText} />
                 ) : (
-                  <Feather name="check-square" size={17} color="#0B1120" />
+                  <Feather name="check-square" size={17} color={colors.primaryCtaText} />
                 )}
-                <Text style={styles.applyBtnText}>
+                <Text style={[styles.applyBtnText, { color: colors.primaryCtaText }]}>
                   {applying
                     ? "Backing up & Applying..."
                     : `Apply Price Updates (${pendingActionCount})`}

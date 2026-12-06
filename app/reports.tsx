@@ -71,8 +71,8 @@ export default function AllReportsScreen() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const iconBg = isDark ? colors.surfaceInner : "#FFF1E5";
-  const iconColor = isDark ? "#FFB800" : "#FF7A00";
+  const iconBg = isDark ? colors.surfaceInner : colors.pillBg;
+  const iconColor = isDark ? "#FFB800" : colors.primary;
 
   return (
     <ScreenBackground>

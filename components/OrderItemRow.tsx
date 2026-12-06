@@ -73,6 +73,7 @@ export function OrderItemRow({ item, state, onQuantityChange, onRemove }: Props)
             value={item.quantity.toString()}
             onChangeText={handleQuantityChange}
             keyboardType="numeric"
+            placeholderTextColor={colors.mutedForeground}
             style={[styles.qtyInput, { backgroundColor: colors.inputBg, color: colors.foreground, borderColor: colors.input }]}
             selectTextOnFocus
           />
@@ -106,8 +107,20 @@ const styles = StyleSheet.create({
   removeBtn: { padding: 4 },
   bottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   qtyContainer: { flexDirection: "row", alignItems: "center", gap: 6 },
-  qtyBtn: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  qtyInput: { width: 68, height: 36, borderRadius: 10, borderWidth: 1, textAlign: "center", fontSize: 15, fontFamily: "Inter_700Bold" },
+  qtyBtn: { width: 38, height: 38, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  qtyInput: {
+    width: 68,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 0,
+    paddingHorizontal: 6,
+    textAlign: "center",
+    textAlignVertical: "center",
+    includeFontPadding: false,
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+  },
   ctnsLabel: { fontSize: 12, fontFamily: "Inter_500Medium" },
   valueBlock: { alignItems: "flex-end" },
   discountRow: { flexDirection: "row", alignItems: "center", gap: 6 },

@@ -367,13 +367,14 @@ export default function StockSalesEntryScreen() {
                         const num = clean === "" ? 0 : parseInt(clean, 10);
                         setSaleQty(item.code, item.appStock, num);
                       }}
+                      placeholderTextColor={colors.mutedForeground}
                       keyboardType="numeric"
                       style={[
                         styles.stepInput,
                         {
-                          color: sold > 0 ? colors.primary : colors.foreground,
-                          borderColor: colors.border,
-                          backgroundColor: colors.background,
+                          color: sold > 0 ? colors.primaryText : colors.foreground,
+                          borderColor: sold > 0 ? colors.primary : colors.input,
+                          backgroundColor: colors.inputBg,
                         },
                       ]}
                     />

@@ -142,7 +142,7 @@ export default function SalesTaxReportScreen() {
             style={[
               styles.finalTotalBox,
               {
-                backgroundColor: isDark ? "rgba(255,122,0,0.14)" : "#FFF3E0",
+                backgroundColor: isDark ? "rgba(255,184,0,0.14)" : colors.heroTintBg,
                 borderColor: colors.primary,
               },
             ]}

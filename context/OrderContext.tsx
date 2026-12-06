@@ -1,5 +1,6 @@
 import { Category, CategoryDiscountRates, Product } from "@/constants/defaultData";
 import type { ABSPolicy, DraftOrder } from "@/context/AppDataContext";
+import type { SavedSmsProgress } from "@/utils/smsWorkflow";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useState } from "react";
 import { useTaxRates } from "../context/TaxRatesContext";
@@ -43,6 +44,7 @@ export interface OrderState {
   furtherTaxRate?: number;
   revisedFrom: RevisionInfo | null;
   activeDraftId: string | null;
+  smsProgress?: SavedSmsProgress | null;
 }
 
 export interface AutoDraftData {
@@ -55,6 +57,7 @@ export interface AutoDraftData {
   furtherTaxRate?: number;
   revisedFrom: RevisionInfo | null;
   activeDraftId: string | null;
+  smsProgress?: SavedSmsProgress | null;
   updatedAt: string;
 }
 
@@ -97,8 +100,10 @@ type OrderAction =
       furtherTaxRate?: number;
       revisedFrom: RevisionInfo | null;
       activeDraftId: string | null;
+      smsProgress?: SavedSmsProgress | null;
     }
   | { type: "SET_ACTIVE_DRAFT_ID"; activeDraftId: string | null }
+  | { type: "SET_SMS_PROGRESS"; smsProgress: SavedSmsProgress | null }
   | { type: "CLEAR_ORDER"; defaultRates?: TaxRatesInput };
 
 function orderReducer(state: OrderState, action: OrderAction): OrderState {
@@ -244,9 +249,12 @@ function orderReducer(state: OrderState, action: OrderAction): OrderState {
         furtherTaxRate: action.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE,
         revisedFrom: action.revisedFrom,
         activeDraftId: action.activeDraftId,
+        smsProgress: action.smsProgress ?? null,
       };
     case "SET_ACTIVE_DRAFT_ID":
       return { ...state, activeDraftId: action.activeDraftId };
+    case "SET_SMS_PROGRESS":
+      return { ...state, smsProgress: action.smsProgress };
     case "CLEAR_ORDER":
       return {
         ...state,
@@ -256,6 +264,7 @@ function orderReducer(state: OrderState, action: OrderAction): OrderState {
         furtherTaxRate: action.defaultRates?.furtherTaxRate ?? state.furtherTaxRate ?? DEFAULT_FURTHER_TAX_RATE,
         revisedFrom: null,
         activeDraftId: null,
+        smsProgress: null,
       };
     default:
       return state;
@@ -690,8 +699,10 @@ interface OrderContextValue {
     furtherTaxRate?: number;
     revisedFrom: RevisionInfo | null;
     activeDraftId: string | null;
+    smsProgress?: SavedSmsProgress | null;
   }) => void;
   setActiveDraftId: (activeDraftId: string | null) => void;
+  setSmsProgress: (smsProgress: SavedSmsProgress | null) => void;
   markCartSavedAsDraft: (draftId: string) => void;
   clearOrder: () => void;
 }
@@ -722,6 +733,7 @@ const OrderContext = createContext<OrderContextValue>({
   loadOrderForRevision: () => {},
   loadDraft: () => {},
   setActiveDraftId: () => {},
+  setSmsProgress: () => {},
   markCartSavedAsDraft: () => {},
   clearOrder: () => {},
 });
@@ -782,6 +794,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
                     : DEFAULT_FURTHER_TAX_RATE,
                 revisedFrom: parsed.revisedFrom ?? null,
                 activeDraftId: parsed.activeDraftId ?? null,
+                smsProgress: parsed.smsProgress ?? null,
               });
             }
           } catch {}
@@ -808,6 +821,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       furtherTaxRate: state.furtherTaxRate,
       revisedFrom: state.revisedFrom,
       activeDraftId: state.activeDraftId,
+      smsProgress: state.smsProgress ?? null,
       updatedAt: new Date().toISOString(),
     };
     AsyncStorage.setItem(AUTO_DRAFT_STORAGE_KEY, JSON.stringify(payload)).catch(() => {});
@@ -865,6 +879,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       furtherTaxRate?: number;
       revisedFrom: RevisionInfo | null;
       activeDraftId: string | null;
+      smsProgress?: SavedSmsProgress | null;
     }) => {
       dispatch({ type: "LOAD_DRAFT", ...payload });
     },
@@ -872,6 +887,11 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   );
   const setActiveDraftId = useCallback(
     (activeDraftId: string | null) => dispatch({ type: "SET_ACTIVE_DRAFT_ID", activeDraftId }),
+    []
+  );
+  const setSmsProgress = useCallback(
+    (smsProgress: SavedSmsProgress | null) =>
+      dispatch({ type: "SET_SMS_PROGRESS", smsProgress }),
     []
   );
   const markCartSavedAsDraft = useCallback((draftId: string) => {
@@ -893,7 +913,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     <OrderContext.Provider value={{
       state, addItem, removeItem, setQuantity, setItemPolicy, setItemPrice, setItemCategory, setItemPaymentMode, setItemAdditionalDiscount, setQuantityAndPolicy,
       setPaymentMode, setCashType, setAbsPolicy, setWhtRate, loadOrderForRevision, loadDraft,
-      setActiveDraftId, markCartSavedAsDraft, clearOrder,
+      setActiveDraftId, setSmsProgress, markCartSavedAsDraft, clearOrder,
     }}>
       {children}
     </OrderContext.Provider>

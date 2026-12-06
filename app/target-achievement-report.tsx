@@ -26,11 +26,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const TARGET_BAR_GRADIENT = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
-
 function GradientProgressBar({ percent }: { percent: number }) {
-  const { colors } = useTheme();
+  const { isDark, colors } = useTheme();
   const clamped = Math.min(100, Math.max(0, percent));
+  const barGradient = isDark
+    ? "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)"
+    : "linear-gradient(to right, #4A1D6E 0%, #F5C928 100%)";
 
   return (
     <View style={[styles.barTrack, { backgroundColor: colors.divider }]}>
@@ -40,10 +41,10 @@ function GradientProgressBar({ percent }: { percent: number }) {
             styles.barFill,
             {
               width: `${clamped}%`,
-              backgroundColor: "#FF7A00",
+              backgroundColor: colors.primaryCtaStart,
               ...(process.env.EXPO_OS === "web"
-                ? ({ backgroundImage: TARGET_BAR_GRADIENT } as object)
-                : ({ experimental_backgroundImage: TARGET_BAR_GRADIENT } as object)),
+                ? ({ backgroundImage: barGradient } as object)
+                : ({ experimental_backgroundImage: barGradient } as object)),
             },
           ]}
         />
@@ -90,9 +91,9 @@ export default function TargetAchievementReportScreen() {
     [report.rows, sortOrder]
   );
 
-  const headerTint = isDark ? colors.surfaceInner : "#FFF1E5";
-  const headerTextColor = isDark ? colors.titleText : "#C2410C";
-  const activeOrangeGradient = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
+  const headerTint = colors.surfaceInner;
+  const headerTextColor = isDark ? colors.titleText : colors.primaryText;
+  const activeOrangeGradient = `linear-gradient(to right, ${colors.primaryCtaStart} 0%, ${colors.primaryCtaEnd} 100%)`;
 
   return (
     <ScreenBackground>
@@ -131,15 +132,13 @@ export default function TargetAchievementReportScreen() {
                     styles.yearPill,
                     {
                       backgroundColor: active
-                        ? "#FF7A00"
+                        ? colors.primaryCtaStart
                         : isDark
-                          ? "#252D3F"
-                          : "#FFF1E5",
+                          ? colors.tileBg
+                          : colors.pillBg,
                       borderColor: active
-                        ? "#FF7A00"
-                        : isDark
-                          ? "rgba(255,255,255,0.14)"
-                          : colors.divider,
+                        ? colors.primaryCtaStart
+                        : colors.border,
                       ...(active
                         ? process.env.EXPO_OS === "web"
                           ? ({ backgroundImage: activeOrangeGradient } as object)
@@ -155,10 +154,8 @@ export default function TargetAchievementReportScreen() {
                       styles.yearPillText,
                       {
                         color: active
-                          ? "#0B1120"
-                          : isDark
-                            ? "#94A3B8"
-                            : "#5A6582",
+                          ? colors.primaryCtaText
+                          : colors.mutedForeground,
                       },
                     ]}
                   >
@@ -174,7 +171,7 @@ export default function TargetAchievementReportScreen() {
         {!report.hasTarget && (
           <View style={[getCardStyle(isDark, 16), styles.card]}>
             <View style={styles.noTargetHeader}>
-              <Feather name="target" size={20} color="#FF7A00" />
+              <Feather name="target" size={20} color={colors.primary} />
               <Text style={[styles.noTargetTitle, { color: colors.titleText }]}>
                 No Sales Target Set for {selectedYear}
               </Text>
@@ -199,7 +196,7 @@ export default function TargetAchievementReportScreen() {
               numberOfLines={1}
               style={[
                 styles.pctHeadline,
-                { color: isDark ? "#FFB800" : "#C2410C" },
+                { color: isDark ? colors.amberText : colors.primaryText },
               ]}
             >
               {report.totalYear.percentAchieved !== null

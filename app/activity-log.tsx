@@ -85,14 +85,14 @@ export default function ActivityLogScreen() {
                 ? colors.surfaceInner
                 : isDark
                   ? "#2B384E"
-                  : "#FFF1E5";
+                  : colors.pillBg;
             const badgeText = isRevertedEntry
               ? colors.info
               : alreadyReverted
                 ? colors.mutedForeground
                 : isDark
                   ? "#FFB800"
-                  : "#C2410C";
+                  : colors.pillText;
 
             return (
               <View
@@ -165,10 +165,10 @@ export default function ActivityLogScreen() {
                       style={({ pressed }) => [
                         styles.revertBtn,
                         {
-                          backgroundColor: isDark ? "#2B384E" : "#FFF1E5",
+                          backgroundColor: isDark ? "#2B384E" : colors.pillBg,
                           borderColor: isDark
                             ? "rgba(255, 184, 0, 0.35)"
-                            : "rgba(194, 65, 12, 0.25)",
+                            : colors.border,
                           transform: [{ scale: pressed ? 0.98 : 1 }],
                         },
                       ]}
@@ -176,12 +176,12 @@ export default function ActivityLogScreen() {
                       <Feather
                         name="rotate-ccw"
                         size={13}
-                        color={isDark ? "#FFB800" : "#C2410C"}
+                        color={isDark ? "#FFB800" : colors.pillText}
                       />
                       <Text
                         style={[
                           styles.revertBtnText,
-                          { color: isDark ? "#FFB800" : "#C2410C" },
+                          { color: isDark ? "#FFB800" : colors.pillText },
                         ]}
                       >
                         Revert

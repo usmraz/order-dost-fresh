@@ -481,7 +481,7 @@ export default function PhotoStockSheetScreen() {
           <View
             style={[
               styles.stepCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              { backgroundColor: colors.inputBg, borderColor: colors.input },
             ]}
           >
             <Text style={[styles.stepBadge, { color: colors.success }]}>
@@ -531,7 +531,7 @@ export default function PhotoStockSheetScreen() {
           <View
             style={[
               styles.stepCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              { backgroundColor: colors.inputBg, borderColor: colors.input },
             ]}
           >
             <Text style={[styles.stepBadge, { color: colors.mutedForeground }]}>
@@ -578,7 +578,7 @@ export default function PhotoStockSheetScreen() {
               onPress={() => setPhotoZoomVisible(true)}
               style={[
                 styles.reviewPhotoBanner,
-                { backgroundColor: colors.card, borderColor: colors.border },
+                { backgroundColor: colors.inputBg, borderColor: colors.input },
               ]}
               activeOpacity={0.85}
             >
@@ -635,7 +635,7 @@ export default function PhotoStockSheetScreen() {
                       styles.tabText,
                       {
                         color: active
-                          ? "#fff"
+                          ? colors.primaryForeground
                           : isAlert
                             ? colors.destructive
                             : colors.foreground,
@@ -656,7 +656,7 @@ export default function PhotoStockSheetScreen() {
           <View
             style={[
               styles.searchBox,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              { backgroundColor: colors.inputBg, borderColor: colors.input },
             ]}
           >
             <Feather name="search" size={16} color={colors.mutedForeground} />
@@ -803,8 +803,8 @@ export default function PhotoStockSheetScreen() {
                             ? colors.destructive
                             : diff !== 0
                               ? colors.primary
-                              : colors.border,
-                          backgroundColor: colors.background,
+                              : colors.input,
+                          backgroundColor: colors.inputBg,
                         },
                       ]}
                     />
@@ -880,7 +880,7 @@ export default function PhotoStockSheetScreen() {
               styles.confirmBtn,
               needsCheckCount > 0
                 ? { backgroundColor: colors.destructive }
-                : getPrimaryCtaStyle(false, 52),
+                : getPrimaryCtaStyle(false, 52, isDark),
               { opacity: savedVisible ? 0.65 : 1 },
             ]}
             activeOpacity={0.85}
@@ -888,7 +888,7 @@ export default function PhotoStockSheetScreen() {
             <Text
               style={[
                 styles.confirmBtnText,
-                { color: needsCheckCount > 0 ? "#fff" : "#0B1120" },
+                { color: needsCheckCount > 0 ? "#fff" : colors.primaryCtaText },
               ]}
             >
               {needsCheckCount > 0
@@ -1059,7 +1059,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     textAlignVertical: "center",
     includeFontPadding: false,
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: "Inter_700Bold",
     paddingVertical: 0,
   },

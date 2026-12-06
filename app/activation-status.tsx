@@ -334,7 +334,7 @@ export default function ActivationStatusScreen() {
             />
             {checking ? (
               <View style={styles.checkingIndicatorRow}>
-                <ActivityIndicator size="small" color="#FF7A00" />
+                <ActivityIndicator size="small" color={colors.primary} />
                 <Text style={[styles.feedbackText, { color: colors.mutedForeground }]}>
                   Verifying with license server...
                 </Text>

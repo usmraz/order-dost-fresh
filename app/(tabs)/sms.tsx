@@ -11,6 +11,7 @@ import {
   useAppData,
 } from "@/context/AppDataContext";
 import {
+  buildDraftOrder,
   calculateItemTotal,
   calculateOrderTotal,
   generateSMSGroups,
@@ -20,13 +21,21 @@ import {
 import { useTaxRates } from "@/context/TaxRatesContext";
 import { useTheme } from "@/context/ThemeContext";
 import { confirmAction } from "@/utils/confirm";
+import {
+  advanceSmsProgress,
+  getNextSmsButtonLabel,
+  isFinalSmsOpened,
+  resolveSmsWorkflowState,
+} from "@/utils/smsWorkflow";
 import { formatTaxRateValue, round2 } from "@/utils/taxRates";
 import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import React, { useMemo, useState } from "react";
+import { router } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   Linking,
   Modal,
   Platform,
@@ -83,7 +92,7 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
   };
 
   const isABS = group.policyId !== null;
-  const badgeColor = isABS ? "#b8860b" : group.label.startsWith("BG") ? "#1976D2" :
+  const badgeColor = isABS ? colors.amberText : group.label.startsWith("BG") ? "#1976D2" :
     group.label.startsWith("Credit") ? "#C2185B" : colors.primary;
 
   const smsHighlightBg = isDark ? "#C9A700" : "#FFF9C4";
@@ -142,8 +151,8 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
             style={[
               styles.copyBtn,
               {
-                backgroundColor: copied ? colors.success : isDark ? "#1F1F23" : "#FFFFFF",
-                borderColor: copied ? colors.success : isDark ? "#3A3A40" : "#D6C5DC",
+                backgroundColor: copied ? colors.success : colors.secondary,
+                borderColor: copied ? colors.success : colors.border,
                 borderWidth: 1,
               },
             ]}
@@ -217,12 +226,16 @@ function SMSGroupCard({ group, index, total, phone, onSendSMS, onShare }: SMSCar
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function SMSScreen() {
   const { colors, isDark } = useTheme();
-  const { state, setActiveDraftId, clearOrder } = useOrder();
+  const { state, setActiveDraftId, setSmsProgress, markCartSavedAsDraft, clearOrder } = useOrder();
   const { rates: activeTaxRates } = useTaxRates();
-  const { data, getEffectiveABSDiscount, archiveOrder, deleteDraft, getActivePolicies } = useAppData();
+  const { data, getEffectiveABSDiscount, archiveOrder, saveDraft, deleteDraft, getActivePolicies } = useAppData();
   const tabBarHeight = useBottomTabBarHeight();
   const [phone, setPhone] = useState("8670");
   const [showClearOrderModal, setShowClearOrderModal] = useState(false);
+  const [savedNoticeVisible, setSavedNoticeVisible] = useState(false);
+  const awaitingFinalReturnRef = useRef(false);
+  const activeDraftIdRef = useRef<string | null>(state.activeDraftId);
+  activeDraftIdRef.current = state.activeDraftId;
 
   const effectiveSalesTaxRate = state.salesTaxRate ?? activeTaxRates.salesTaxRate;
   const effectiveFurtherTaxRate = state.furtherTaxRate ?? activeTaxRates.furtherTaxRate;
@@ -232,6 +245,32 @@ export default function SMSScreen() {
     generateSMSGroups(state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount),
     [state, data.absPolicies, getActivePolicies, getEffectiveABSDiscount]
   );
+
+  const workflowState = useMemo(
+    () => resolveSmsWorkflowState(state.smsProgress, smsGroups),
+    [state.smsProgress, smsGroups]
+  );
+  const isMultiSms = smsGroups.length > 1 && workflowState !== null;
+  const showProgressPanel =
+    isMultiSms &&
+    workflowState.openedCount > 0 &&
+    workflowState.openedCount < workflowState.totalCount;
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = AppState.addEventListener("change", (nextAppState) => {
+      if (nextAppState === "active" && awaitingFinalReturnRef.current) {
+        awaitingFinalReturnRef.current = false;
+        const draftId = activeDraftIdRef.current;
+        if (draftId) {
+          deleteDraft(draftId);
+          setActiveDraftId(null);
+        }
+        setShowClearOrderModal(true);
+      }
+    });
+    return () => sub.remove();
+  }, [deleteDraft, setActiveDraftId]);
 
   const revisedFromDateFormatted = state.revisedFrom
     ? formatRevisedDate(state.revisedFrom.fromOrderDate)
@@ -357,9 +396,10 @@ export default function SMSScreen() {
     const firstAbsItem = resolvedItems.find((item) => Boolean(item.absPolicyId));
 
     const orderDateIso = new Date().toISOString();
+    const newOrderId = Date.now().toString() + Math.random().toString(36).substr(2, 6);
 
     archiveOrder({
-      id: Date.now().toString() + Math.random().toString(36).substr(2, 6),
+      id: newOrderId,
       date: orderDateIso,
       paymentMode: archivedPaymentMode,
       cashType: hasAbsItem || absGroup ? "ABS" : state.cashType,
@@ -392,6 +432,7 @@ export default function SMSScreen() {
       revisedFromOrderId: state.revisedFrom?.fromOrderId,
       revisedFromDate: state.revisedFrom?.fromOrderDate,
     });
+    return newOrderId;
   };
 
   const checkPhone = (): boolean => {
@@ -407,8 +448,53 @@ export default function SMSScreen() {
     return true;
   };
 
+  const launchSequentialSms = (textToOpen: string) => {
+    if (!workflowState) return;
+    const archivedId = workflowState.archivedOrderId ?? doArchive();
+    const nextProgress = advanceSmsProgress(workflowState, archivedId);
+    const isFinal = isFinalSmsOpened(nextProgress);
+    setSmsProgress(nextProgress);
+    setSavedNoticeVisible(false);
+
+    const encoded = encodeURIComponent(textToOpen);
+    const url =
+      Platform.OS === "ios"
+        ? `sms:${phone}&body=${encoded}`
+        : `sms:${phone}?body=${encoded}`;
+
+    if (isFinal && Platform.OS !== "web") {
+      awaitingFinalReturnRef.current = true;
+    }
+
+    Linking.openURL(url)
+      .then(() => {
+        if (isFinal && Platform.OS === "web") {
+          const draftIdToDelete = state.activeDraftId;
+          if (draftIdToDelete) {
+            deleteDraft(draftIdToDelete);
+            setActiveDraftId(null);
+          }
+          setShowClearOrderModal(true);
+        }
+      })
+      .catch(() => {
+        awaitingFinalReturnRef.current = false;
+        confirmAction("Error", "Could not open SMS app.", () => {}, "OK");
+      });
+  };
+
   const handleSendSMS = (text: string) => {
     if (!checkPhone()) return;
+    if (isMultiSms && workflowState) {
+      const targetText =
+        workflowState.openedCount === 0
+          ? text
+          : workflowState.preparedTexts[workflowState.openedCount] ?? text;
+      launchSequentialSms(targetText);
+      return;
+    }
+
+    // Single SMS order: preserve existing workflow completely
     const draftIdToDelete = state.activeDraftId;
     doArchive();
     const encoded = encodeURIComponent(text);
@@ -424,6 +510,39 @@ export default function SMSScreen() {
       .catch(() =>
         confirmAction("Error", "Could not open SMS app.", () => {}, "OK")
       );
+  };
+
+  const handleSendNextSequentialSms = () => {
+    if (!checkPhone() || !workflowState) return;
+    const nextText = workflowState.preparedTexts[workflowState.openedCount];
+    if (!nextText) return;
+    launchSequentialSms(nextText);
+  };
+
+  const handleSaveMultiSmsForLater = () => {
+    if (!workflowState) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const draft = buildDraftOrder(state, data.absPolicies, {
+      grossTotal,
+      totalDiscount,
+      netTotal,
+    });
+    saveDraft({
+      ...draft,
+      smsProgress: workflowState,
+    });
+    markCartSavedAsDraft(draft.id);
+    setSavedNoticeVisible(true);
+  };
+
+  const handleChangeOrderFromSms = () => {
+    Haptics.selectionAsync();
+    router.push("/(tabs)");
+  };
+
+  const handleExitMultiSms = () => {
+    Haptics.selectionAsync();
+    router.replace("/(tabs)/welcome");
   };
 
   
@@ -498,6 +617,91 @@ export default function SMSScreen() {
           </View>
         )}
 
+        {/* Sequential Multi-SMS Progress Panel */}
+        {showProgressPanel && workflowState && (
+          <View
+            style={[
+              getCardStyle(isDark, 18),
+              styles.progressPanelCard,
+              {
+                borderColor: colors.primaryGlow,
+                borderWidth: 1.5,
+              },
+            ]}
+          >
+            <View style={styles.progressPanelHeader}>
+              <SectionHeader>MULTIPLE SMS PROGRESS</SectionHeader>
+              <Text style={[styles.progressCountText, { color: colors.primaryText }]}>
+                {workflowState.openedCount} of {workflowState.totalCount} opened
+              </Text>
+            </View>
+
+            <Text style={[styles.progressHintText, { color: colors.mutedForeground }]}>
+              Continue sending the remaining prepared SMS messages, or save this order to finish later.
+            </Text>
+
+            {savedNoticeVisible && (
+              <View style={[styles.savedNoticeBox, { backgroundColor: `${colors.success}18`, borderColor: colors.success }]}>
+                <Feather name="check-circle" size={14} color={colors.success} />
+                <Text style={[styles.savedNoticeText, { color: colors.success }]}>
+                  Saved order and {workflowState.totalCount} SMS messages to Drafts
+                </Text>
+              </View>
+            )}
+
+            <PrimaryCtaButton
+              label={getNextSmsButtonLabel(workflowState)}
+              iconName="send"
+              onPress={handleSendNextSequentialSms}
+              height={52}
+            />
+
+            <TouchableOpacity
+              onPress={handleSaveMultiSmsForLater}
+              style={[
+                styles.progressSecondaryBtn,
+                { backgroundColor: colors.pillBg, borderColor: colors.divider },
+              ]}
+              activeOpacity={0.8}
+            >
+              <Feather name="bookmark" size={15} color={colors.pillText} />
+              <Text style={[styles.progressSecondaryBtnText, { color: colors.pillText }]}>
+                Save these {workflowState.totalCount} SMS
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.progressRowBtns}>
+              <TouchableOpacity
+                onPress={handleChangeOrderFromSms}
+                style={[
+                  styles.progressHalfBtn,
+                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                ]}
+                activeOpacity={0.8}
+              >
+                <Feather name="edit-2" size={14} color={colors.foreground} />
+                <Text style={[styles.progressHalfBtnText, { color: colors.foreground }]}>
+                  Change Order
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleExitMultiSms}
+                style={[
+                  styles.progressHalfBtn,
+                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                ]}
+                activeOpacity={0.8}
+              >
+                <Feather name="log-out" size={14} color={colors.mutedForeground} />
+                <Text style={[styles.progressHalfBtnText, { color: colors.mutedForeground }]}>
+                  Exit
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* Phone input — always at top */}
         <View style={[getCardStyle(isDark, 18), styles.phoneCard]}>
           <SectionHeader>SUPPLIER PHONE</SectionHeader>
@@ -506,6 +710,8 @@ export default function SMSScreen() {
             <TextInput
               value={phone}
               onChangeText={setPhone}
+              placeholder="03XX-XXXXXXX"
+              placeholderTextColor={colors.mutedForeground}
               keyboardType="phone-pad"
               style={[styles.phoneInput, { color: colors.foreground }]}
             />
@@ -643,7 +849,7 @@ const styles = StyleSheet.create({
   phoneCard: { borderRadius: 12, borderWidth: 1, padding: 16, gap: 10 },
   cardLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 1.2 },
   phoneRow: { flexDirection: "row", alignItems: "center", borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 11, gap: 10 },
-  phoneInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular" },
+  phoneInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", paddingVertical: 0, textAlignVertical: "center", includeFontPadding: false },
   archiveNote: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center" },
 
   // SMS group card (prominent middle card)
@@ -754,4 +960,47 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   modalBtnText: { fontSize: 14, fontFamily: "Inter_700Bold" },
+
+  // Sequential multi-SMS progress panel
+  progressPanelCard: { padding: 16, gap: 10 },
+  progressPanelHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  progressCountText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  progressHintText: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 },
+  savedNoticeBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  savedNoticeText: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  progressSecondaryBtn: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  progressSecondaryBtnText: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  progressRowBtns: { flexDirection: "row", gap: 10 },
+  progressHalfBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  progressHalfBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
 });

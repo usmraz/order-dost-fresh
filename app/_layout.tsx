@@ -177,7 +177,7 @@ function RootLayoutNav({
 
 function ThemedAppShell({ licenseStatus, onCheckAgain }: { licenseStatus: LicenseStatus; onCheckAgain: () => Promise<LicenseStatus | null> }) {
   const { isDark } = useTheme();
-  const statusBg = isDark ? "#101522" : "#FFF9EF";
+  const statusBg = isDark ? "#101522" : "#FAF5EB";
 
   useEffect(() => {
     if (Platform.OS === "web") return;

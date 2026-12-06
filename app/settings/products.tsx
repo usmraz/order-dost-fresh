@@ -515,7 +515,7 @@ export default function ProductManagerScreen() {
           style={[
             styles.uploadPdfBtn,
             {
-              backgroundColor: isDark ? "rgba(255,122,0,0.16)" : "#FFF1E5",
+              backgroundColor: isDark ? "rgba(255,122,0,0.16)" : colors.pillBg,
               borderColor: colors.primary,
             },
           ]}
@@ -753,7 +753,7 @@ export default function ProductManagerScreen() {
                       style={[
                         styles.taxTag,
                         getProductTaxType(item) === "Taxable"
-                          ? { backgroundColor: "#FF7A00", borderColor: "#FF7A00" }
+                          ? { backgroundColor: colors.primary, borderColor: colors.primary }
                           : {
                               backgroundColor: isDark ? "#334155" : "#E2E8F0",
                               borderColor: isDark ? "#475569" : "#CBD5E1",
@@ -927,8 +927,8 @@ export default function ProductManagerScreen() {
                   { backgroundColor: `${colors.warning}20`, borderColor: colors.warning },
                 ]}
               >
-                <Feather name="alert-triangle" size={15} color="#b8860b" />
-                <Text style={[styles.warningBannerText, { color: "#b8860b" }]}>
+                <Feather name="alert-triangle" size={15} color={colors.amberText} />
+                <Text style={[styles.warningBannerText, { color: colors.amberText }]}>
                   This cannot be undone easily for Delete
                 </Text>
               </View>
@@ -1009,14 +1009,14 @@ export default function ProductManagerScreen() {
                     styles.popupBtn,
                     pendingAction.action === "Delete"
                       ? { backgroundColor: colors.destructive }
-                      : getPrimaryCtaStyle(false, 44),
+                      : getPrimaryCtaStyle(false, 44, isDark),
                   ]}
                   activeOpacity={0.8}
                 >
                   <Text
                     style={[
                       styles.popupBtnText,
-                      { color: pendingAction.action === "Delete" ? "#fff" : "#0B1120" },
+                      { color: pendingAction.action === "Delete" ? "#fff" : colors.primaryCtaText },
                     ]}
                   >
                     Confirm
@@ -1249,7 +1249,7 @@ export default function ProductManagerScreen() {
               <View style={styles.taxTypeToggleRow}>
                 {(["Exempt", "Taxable"] as TaxType[]).map((type) => {
                   const active = getProductTaxType(form) === type;
-                  const activeBg = type === "Taxable" ? "#FF7A00" : "#64748B";
+                  const activeBg = type === "Taxable" ? colors.primary : "#64748B";
                   return (
                     <TouchableOpacity
                       key={type}
@@ -1608,10 +1608,13 @@ const styles = StyleSheet.create({
   formField: { gap: 6 },
   fieldLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.5 },
   fieldInput: {
+    height: 44,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
   },

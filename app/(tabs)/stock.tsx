@@ -454,7 +454,7 @@ export default function StockScreen() {
               router.push("/stock-sales" as Href);
             }}
             style={({ pressed }) => [
-              getPrimaryCtaStyle(pressed, 56),
+              getPrimaryCtaStyle(pressed, 56, isDark),
               {
                 flex: 1,
                 height: undefined,
@@ -465,9 +465,9 @@ export default function StockScreen() {
               },
             ]}
           >
-            <Feather name="shopping-bag" size={14} color="#fff" />
+            <Feather name="shopping-bag" size={14} color={colors.primaryCtaText} />
             <Text
-              style={[styles.actionBtnText, { color: "#fff" }]}
+              style={[styles.actionBtnText, { color: colors.primaryCtaText }]}
               numberOfLines={2}
             >
               Sales Entry
@@ -625,7 +625,7 @@ export default function StockScreen() {
                 <Text
                   style={[
                     styles.tabText,
-                    { color: active ? "#fff" : colors.pillText },
+                    { color: active ? colors.primaryForeground : colors.pillText },
                   ]}
                   numberOfLines={2}
                 >
@@ -655,13 +655,11 @@ export default function StockScreen() {
                 : stockSortDir === "desc"
                   ? "High–Low"
                   : "Low–High";
-          const headerTint = isDark ? colors.surfaceInner : "#FFF1E5";
-          const headerTextColor = isDark ? colors.titleText : "#C2410C";
-          const pillBg = isDark ? "#2B384E" : "#FFF1E5";
-          const pillText = isDark ? "#FFB800" : "#C2410C";
-          const pillBorder = isDark
-            ? "rgba(255, 184, 0, 0.28)"
-            : "rgba(194, 65, 12, 0.18)";
+          const headerTint = colors.surfaceInner;
+          const headerTextColor = isDark ? colors.titleText : colors.primaryText;
+          const pillBg = colors.pillBg;
+          const pillText = isDark ? colors.amberText : colors.pillText;
+          const pillBorder = colors.border;
 
           return (
             <View style={{ gap: 10 }}>
@@ -670,10 +668,10 @@ export default function StockScreen() {
                   <Pressable
                     onPress={handlePrintActiveStock}
                     disabled={printingStock}
-                    style={({ pressed }) => [getPrimaryCtaStyle(pressed, 50), { opacity: printingStock ? 0.7 : 1 }]}
+                    style={({ pressed }) => [getPrimaryCtaStyle(pressed, 50, isDark), { opacity: printingStock ? 0.7 : 1 }]}
                   >
-                    {printingStock ? <ActivityIndicator size="small" color="#141B2D" /> : <Feather name="printer" size={16} color="#141B2D" />}
-                    <Text style={styles.printBtnText}>{printingStock ? "Preparing A4 PDF..." : "Print Active Stock"}</Text>
+                    {printingStock ? <ActivityIndicator size="small" color={colors.primaryCtaText} /> : <Feather name="printer" size={16} color={colors.primaryCtaText} />}
+                    <Text style={[styles.printBtnText, { color: colors.primaryCtaText }]}>{printingStock ? "Preparing A4 PDF..." : "Print Active Stock"}</Text>
                   </Pressable>
                   <Pressable
                     onPress={handlePrintDetailedStock}
@@ -848,7 +846,7 @@ export default function StockScreen() {
                                 <TouchableOpacity
                                   key={batch.id}
                                   onPress={() => handleOpenEditExpiry(batch)}
-                                  style={[styles.tableDataRow, { backgroundColor: isDark ? "rgba(255,255,255,0.035)" : "#FFF9F3", borderBottomWidth: 1, borderBottomColor: colors.divider, paddingLeft: 14 }]}
+                                  style={[styles.tableDataRow, { backgroundColor: isDark ? "rgba(255,255,255,0.035)" : colors.surfaceInner, borderBottomWidth: 1, borderBottomColor: colors.divider, paddingLeft: 14 }]}
                                   activeOpacity={0.75}
                                 >
                                   <View style={styles.colProductName}>
@@ -1221,9 +1219,9 @@ export default function StockScreen() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={handleSaveBatchEdits}
-                  style={[styles.modalSaveBtn, getPrimaryCtaStyle(false, 46)]}
+                  style={[styles.modalSaveBtn, getPrimaryCtaStyle(false, 46, isDark)]}
                 >
-                  <Text style={[styles.modalSaveText, { color: "#0B1120" }]}>Save</Text>
+                  <Text style={[styles.modalSaveText, { color: colors.primaryCtaText }]}>Save</Text>
                 </TouchableOpacity>
               </View>
             </TouchableOpacity>
@@ -1488,7 +1486,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     textAlignVertical: "center",
     includeFontPadding: false,
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: "Inter_700Bold",
   },
   modalExpiryRow: { flexDirection: "row", alignItems: "center", gap: 8 },

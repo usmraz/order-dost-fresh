@@ -99,11 +99,11 @@ export function ProductCard({ product, paymentMode, cashType, absPolicyId, isInO
                   shadowRadius: 8,
                   elevation: 4,
                 }
-              : [getTileStyle(isDark, 40), { borderRadius: 14, alignItems: "center", justifyContent: "center" }],
-            { marginTop: 2, transform: [{ scale: pressed ? 0.94 : 1 }] },
+              : [getTileStyle(isDark, 40, pressed), { borderRadius: 14, alignItems: "center", justifyContent: "center" }],
+            { marginTop: 2 },
           ]}
         >
-          <Feather name={isInOrder ? "check" : "plus"} size={20} color={isInOrder ? "#FFFFFF" : colors.tileIcon} />
+          <Feather name={isInOrder ? "check" : "plus"} size={20} color={isInOrder ? colors.primaryForeground : colors.tileIcon} />
         </Pressable>
       </View>
 

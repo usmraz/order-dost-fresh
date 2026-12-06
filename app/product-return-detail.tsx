@@ -451,8 +451,8 @@ export default function ProductReturnDetailScreen() {
                 style={[
                   styles.pickerBtn,
                   {
-                    backgroundColor: colors.background,
-                    borderColor: colors.border,
+                    backgroundColor: colors.inputBg,
+                    borderColor: colors.input,
                   },
                 ]}
               >
@@ -476,8 +476,8 @@ export default function ProductReturnDetailScreen() {
                   styles.textInput,
                   {
                     color: colors.foreground,
-                    borderColor: colors.border,
-                    backgroundColor: colors.background,
+                    borderColor: colors.input,
+                    backgroundColor: colors.inputBg,
                   },
                 ]}
               />
@@ -497,8 +497,8 @@ export default function ProductReturnDetailScreen() {
                   styles.notesInput,
                   {
                     color: colors.foreground,
-                    borderColor: colors.border,
-                    backgroundColor: colors.background,
+                    borderColor: colors.input,
+                    backgroundColor: colors.inputBg,
                   },
                 ]}
               />
@@ -523,7 +523,7 @@ export default function ProductReturnDetailScreen() {
                   { backgroundColor: colors.primary, borderColor: colors.primary },
                 ]}
               >
-                <Text style={[styles.modalBtnText, { color: "#fff" }]}>
+                <Text style={[styles.modalBtnText, { color: colors.primaryForeground }]}>
                   Confirm
                 </Text>
               </TouchableOpacity>
@@ -630,7 +630,10 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 10,
     borderWidth: 1,
+    paddingVertical: 0,
     paddingHorizontal: 12,
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 13,
     fontFamily: "Inter_600SemiBold",
   },

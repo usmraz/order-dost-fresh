@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ScaledText";
 import {
   getCardStyle,
+  getEmbossedSurfaceStyle,
   getPrimaryCtaStyle,
   getTileStyle,
 } from "@/constants/colors";
@@ -123,13 +124,10 @@ export function ScreenHeader({
               style={({ pressed }) => ({
                 width: 36,
                 height: 36,
-                borderRadius: 999,
-                backgroundColor: isDark ? "#232B3E" : "#FFF1E5",
-                borderWidth: isDark ? 1 : 0,
-                borderColor: "rgba(255,255,255,0.12)",
+                backgroundColor: colors.pillBg,
+                ...getEmbossedSurfaceStyle(isDark, pressed, 999),
                 alignItems: "center",
                 justifyContent: "center",
-                transform: [{ scale: pressed ? 0.94 : 1 }],
               })}
             >
               <MaterialIcons
@@ -216,6 +214,7 @@ export function PrimaryCtaButton({
   style?: StyleProp<ViewStyle>;
   rightText?: string;
 }) {
+  const { isDark, colors } = useTheme();
   return (
     <Pressable
       onPress={() => {
@@ -225,17 +224,19 @@ export function PrimaryCtaButton({
       }}
       disabled={disabled}
       style={({ pressed }) => [
-        getPrimaryCtaStyle(pressed && !disabled, height),
+        getPrimaryCtaStyle(pressed && !disabled, height, isDark),
         disabled && { opacity: 0.48 },
         style,
       ]}
     >
-      {iconName ? <MaterialIcons name={iconName} size={20} color="#0B1120" /> : null}
+      {iconName ? (
+        <MaterialIcons name={iconName} size={20} color={colors.primaryCtaText} />
+      ) : null}
       <Text
         style={{
           fontSize: 17,
           fontFamily: "Inter_700Bold",
-          color: "#0B1120",
+          color: colors.primaryCtaText,
         }}
         numberOfLines={1}
       >
@@ -246,7 +247,7 @@ export function PrimaryCtaButton({
           style={{
             fontSize: 15,
             fontFamily: "Inter_700Bold",
-            color: "rgba(11, 17, 32, 0.85)",
+            color: isDark ? "rgba(11, 17, 32, 0.85)" : "rgba(255, 255, 255, 0.90)",
             fontVariant: ["tabular-nums"],
             marginLeft: 4,
           }}
@@ -276,7 +277,7 @@ export function PillButton({
   disabled?: boolean;
   variant?: "secondary" | "danger" | "success";
 }) {
-  const { colors } = useTheme();
+  const { isDark, colors } = useTheme();
   const bg =
     variant === "danger"
       ? colors.destructiveTintBg
@@ -289,6 +290,12 @@ export function PillButton({
       : variant === "success"
         ? colors.success
         : colors.pillText;
+  const borderCol =
+    variant === "danger"
+      ? `${colors.destructive}40`
+      : variant === "success"
+        ? `${colors.success}40`
+        : colors.border;
 
   return (
     <Pressable
@@ -306,12 +313,11 @@ export function PillButton({
           gap: 6,
           paddingHorizontal: 14,
           paddingVertical: 9,
-          borderRadius: 16,
-          borderCurve: "continuous",
           backgroundColor: bg,
           opacity: disabled ? 0.5 : 1,
-          transform: [{ scale: pressed && !disabled ? 0.96 : 1 }],
         },
+        getEmbossedSurfaceStyle(isDark, pressed && !disabled, 16),
+        { borderColor: borderCol },
         style,
       ]}
     >
@@ -395,11 +401,10 @@ export function TactileIconTile({
         onPress();
       }}
       style={({ pressed }) => [
-        getTileStyle(isDark, size),
+        getTileStyle(isDark, size, pressed),
         {
           alignItems: "center",
           justifyContent: "center",
-          transform: [{ scale: pressed ? 0.96 : 1 }],
         },
         style,
       ]}

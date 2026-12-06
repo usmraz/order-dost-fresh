@@ -1,4 +1,9 @@
 import { Text } from "@/components/ScaledText";
+import {
+  getEmbossedSurfaceStyle,
+  getPrimaryCtaStyle,
+  getTileStyle,
+} from "@/constants/colors";
 import { isOrderSuperseded, useAppData } from "@/context/AppDataContext";
 import { useProductReturns } from "@/context/ProductReturnsContext";
 import { useSalesTargets } from "@/context/SalesTargetContext";
@@ -103,31 +108,31 @@ const DARK_TOKENS: ThemeTokens = {
 };
 
 const LIGHT_TOKENS: ThemeTokens = {
-  background: "#FFF9EF",
-  surface: "#FFFFFF",
-  surfaceInner: "#FFF9EF",
-  border: "#FFFFFF",
-  divider: "#FFF1E5",
-  cardBorderWidth: 1.5,
+  background: "#FAF5EB",
+  surface: "#FFFDF8",
+  surfaceInner: "#F3ECE0",
+  border: "#E6DDD0",
+  divider: "#EAE1D3",
+  cardBorderWidth: 1,
   cardRadius: 22,
-  primaryAccent: "#FFB800",
-  primaryAccentText: "#141B2D",
-  secondaryAccent: "#C2410C",
-  secondaryPillBg: "#FFF1E5",
-  secondaryText: "#C2410C",
-  heroAccent: "#C2410C",
-  heroTintBg: "#FFF1E5",
-  success: "#16A34A",
+  primaryAccent: "#F5B700",
+  primaryAccentText: "#2D163E",
+  secondaryAccent: "#4A1D6E",
+  secondaryPillBg: "#F2EAE0",
+  secondaryText: "#4A1D6E",
+  heroAccent: "#4A1D6E",
+  heroTintBg: "#EFE4F7",
+  success: "#15803D",
   successTintBg: "#DCFCE7",
-  primaryText: "#141B2D",
-  mutedText: "#5A6582",
-  iconBoxBg: "#FFFFFF",
-  warning: "#C2410C",
-  warningTintBg: "#FFF1E5",
+  primaryText: "#2D163E",
+  mutedText: "#6B5878",
+  iconBoxBg: "#FFFDF8",
+  warning: "#B45309",
+  warningTintBg: "#FEF3C7",
   danger: "#DC2626",
   dangerTintBg: "#FEE2E2",
-  sectionHeading: "#C2410C",
-  cardShadow: "0 6px 14px rgba(46, 58, 89, 0.06)",
+  sectionHeading: "#4A1D6E",
+  cardShadow: "0 6px 14px rgba(45, 22, 62, 0.09), -3px -3px 8px rgba(255, 255, 255, 0.85)",
 };
 
 interface PlatformIconProps {
@@ -480,7 +485,7 @@ export default function WelcomeScreen() {
         router.push("/settings/abs");
       },
       badgeCount: absSnapshotItems.length,
-      badgeBg: isDark ? "#29B6F6" : "#FF7A00",
+      badgeBg: isDark ? "#29B6F6" : "#4A1D6E",
       badgeText: "#FFFFFF",
     },
     {
@@ -517,7 +522,9 @@ export default function WelcomeScreen() {
 
   const renderCarouselCard = (sectionId: HomeSectionId) => {
     if (sectionId === "total_purchased") {
-      const targetBarGradient = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
+      const targetBarGradient = isDark
+        ? "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)"
+        : "linear-gradient(to right, #4A1D6E 0%, #F5C928 100%)";
       const renderTargetBlock = (
         label: string,
         targetVal: number,
@@ -616,7 +623,7 @@ export default function WelcomeScreen() {
                   width: `${barPercentVal}%`,
                   height: "100%",
                   borderRadius: 999,
-                  backgroundColor: "#FF7A00",
+                  backgroundColor: isDark ? "#FF7A00" : "#4A1D6E",
                   ...(process.env.EXPO_OS === "web"
                     ? ({ backgroundImage: targetBarGradient } as object)
                     : ({ experimental_backgroundImage: targetBarGradient } as object)),
@@ -1559,7 +1566,7 @@ export default function WelcomeScreen() {
               height: 42,
               borderRadius: 12,
               borderCurve: "continuous",
-              backgroundColor: isDark ? "rgba(255,184,0,0.16)" : "#FF7A00",
+              backgroundColor: isDark ? "rgba(255,184,0,0.16)" : "#F5C928",
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -1568,7 +1575,7 @@ export default function WelcomeScreen() {
               sfName="clock"
               mdName="schedule"
               size={20}
-              color={isDark ? "#FFB800" : "#FFFFFF"}
+              color={isDark ? "#FFB800" : "#281A30"}
             />
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -1586,7 +1593,7 @@ export default function WelcomeScreen() {
               style={{
                 fontSize: 13,
                 fontFamily: "Inter_500Medium",
-                color: isDark ? t.mutedText : "#5A6582",
+                color: t.mutedText,
                 fontVariant: ["tabular-nums"],
               }}
               numberOfLines={1}
@@ -1605,7 +1612,7 @@ export default function WelcomeScreen() {
               style={{
                 fontSize: 13,
                 fontFamily: "Inter_400Regular",
-                color: isDark ? t.mutedText : "#5A6582",
+                color: t.mutedText,
               }}
             >
               No active stock batches yet.
@@ -1692,7 +1699,7 @@ export default function WelcomeScreen() {
                     style={{
                       fontSize: 13,
                       fontFamily: "Inter_500Medium",
-                      color: isDark ? t.mutedText : "#5A6582",
+                      color: t.mutedText,
                       fontVariant: ["tabular-nums"],
                     }}
                     numberOfLines={1}
@@ -1723,7 +1730,7 @@ export default function WelcomeScreen() {
                     fontSize: 10,
                     fontFamily: "Inter_700Bold",
                     letterSpacing: 0.7,
-                    color: isDark ? t.mutedText : "#5A6582",
+                    color: t.mutedText,
                   }}
                 >
                   EXPIRY NOT ENTERED ({expiringGroups.notEntered.length})
@@ -1761,7 +1768,7 @@ export default function WelcomeScreen() {
                       style={{
                         fontSize: 13,
                         fontFamily: "Inter_500Medium",
-                        color: isDark ? t.mutedText : "#5A6582",
+                        color: t.mutedText,
                         fontVariant: ["tabular-nums"],
                       }}
                       numberOfLines={1}
@@ -1812,37 +1819,16 @@ export default function WelcomeScreen() {
         <Pressable
           onPress={tile.onPress}
           style={({ pressed }) => ({
-            width: 58,
-            height: 58,
-            borderRadius: 16,
-            borderCurve: "continuous",
-            backgroundColor: isDark ? "#252D3F" : "#FFFFFF",
-            borderWidth: 1,
-            borderColor: isDark
-              ? "rgba(255,255,255,0.14)"
-              : "rgba(255,255,255,0.95)",
+            ...getTileStyle(isDark, 58, pressed),
             alignItems: "center",
             justifyContent: "center",
-            shadowColor: isDark ? "#000000" : "#2E3A59",
-            shadowOffset: { width: 0, height: isDark ? 8 : 6 },
-            shadowOpacity: isDark ? 0.35 : 0.08,
-            shadowRadius: 12,
-            elevation: isDark ? 6 : 3,
-            ...(process.env.EXPO_OS !== "ios"
-              ? {
-                  boxShadow: isDark
-                    ? "0 8px 12px rgba(0, 0, 0, 0.35)"
-                    : "0 6px 12px rgba(46, 58, 89, 0.08)",
-                }
-              : {}),
-            transform: [{ scale: pressed ? 0.96 : 1 }],
           })}
         >
           <PlatformIcon
             sfName={tile.sfName}
             mdName={tile.mdName}
             size={24}
-            color={isDark ? "#FFFFFF" : "#141B2D"}
+            color={isDark ? "#FFFFFF" : "#4A1D6E"}
             glow={isDark}
             glowColor="rgba(130,170,255,0.45)"
             glowRadius={8}
@@ -1863,7 +1849,7 @@ export default function WelcomeScreen() {
           marginTop: 7,
           fontSize: 12,
           fontFamily: "Inter_500Medium",
-          color: isDark ? "#E2E8F0" : "#141B2D",
+          color: isDark ? "#E2E8F0" : "#2D163E",
           textAlign: "center",
           lineHeight: 15,
         }}
@@ -1884,7 +1870,7 @@ export default function WelcomeScreen() {
       style={{
         flex: 1,
         overflow: "hidden",
-        backgroundColor: isDark ? "#101522" : "#FFF9EF",
+        backgroundColor: isDark ? "#101522" : "#FAF5EB",
         ...(isDark
           ? process.env.EXPO_OS === "web"
             ? ({ backgroundImage: screenLinearGradient } as object)
@@ -1932,7 +1918,7 @@ export default function WelcomeScreen() {
                 flex: 1,
                 fontSize: 21,
                 fontFamily: "Inter_700Bold",
-                color: isDark ? "#FFFFFF" : "#141B2D",
+                color: isDark ? "#FFFFFF" : "#2D163E",
                 letterSpacing: -0.4,
               }}
             >
@@ -1947,17 +1933,19 @@ export default function WelcomeScreen() {
               style={({ pressed }) => ({
                 width: 36,
                 height: 36,
-                borderRadius: 999,
                 backgroundColor: refreshedNotice
                   ? t.successTintBg
                   : isDark
                     ? "#232B3E"
-                    : "#FFF1E5",
-                borderWidth: isDark ? 1 : 0,
-                borderColor: refreshedNotice ? t.success : "rgba(255,255,255,0.12)",
+                    : "#F2EAE0",
+                ...getEmbossedSurfaceStyle(isDark, pressed, 999),
+                borderColor: refreshedNotice
+                  ? t.success
+                  : isDark
+                    ? "rgba(255,255,255,0.12)"
+                    : "#E0D5C5",
                 alignItems: "center",
                 justifyContent: "center",
-                transform: [{ scale: pressed ? 0.95 : 1 }],
               })}
             >
               <PlatformIcon
@@ -1969,7 +1957,7 @@ export default function WelcomeScreen() {
                     ? t.success
                     : isDark
                       ? "#FFFFFF"
-                      : "#141B2D"
+                      : "#2D163E"
                 }
               />
             </Pressable>
@@ -2000,9 +1988,9 @@ export default function WelcomeScreen() {
           <View
             style={{
               flexShrink: 0,
-              backgroundColor: isDark ? "#232B3E" : "#FFF1E5",
-              borderWidth: isDark ? 1 : 0,
-              borderColor: "rgba(255,255,255,0.1)",
+              backgroundColor: isDark ? "#232B3E" : "#FCEEB5",
+              borderWidth: 1,
+              borderColor: isDark ? "rgba(255,255,255,0.1)" : "#E6D396",
               paddingHorizontal: 10,
               paddingVertical: 3,
               borderRadius: 12,
@@ -2014,7 +2002,7 @@ export default function WelcomeScreen() {
               style={{
                 fontSize: 11,
                 fontFamily: "Inter_700Bold",
-                color: isDark ? "#E2E8F0" : "#C2410C",
+                color: isDark ? "#E2E8F0" : "#4A1D6E",
                 fontVariant: ["tabular-nums"],
               }}
             >
@@ -2066,53 +2054,25 @@ export default function WelcomeScreen() {
                   QUICK ACTIONS
                 </Text>
 
-                {/* Primary CTA: Full-width LinearGradient #FF7A00 -> #FFB800 */}
+                {/* Primary CTA: Embossed Deep Purple (Light) / Amber-Orange (Dark) */}
                 <Pressable
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                     router.push("/(tabs)");
                   }}
-                  style={({ pressed }) => ({
-                    height: 56,
-                    borderRadius: 16,
-                    borderCurve: "continuous",
-                    backgroundColor: "#FF7A00",
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 8,
-                    paddingHorizontal: 16,
-                    shadowColor: "#FF7A00",
-                    shadowOffset: { width: 0, height: 6 },
-                    shadowOpacity: 0.3,
-                    shadowRadius: 12,
-                    elevation: 6,
-                    ...(process.env.EXPO_OS !== "ios"
-                      ? { boxShadow: "0 6px 12px rgba(255, 122, 0, 0.30)" }
-                      : {}),
-                    transform: [{ scale: pressed ? 0.98 : 1 }],
-                    ...(process.env.EXPO_OS === "web"
-                      ? ({
-                          backgroundImage:
-                            "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)",
-                        } as object)
-                      : ({
-                          experimental_backgroundImage:
-                            "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)",
-                        } as object)),
-                  })}
+                  style={({ pressed }) => getPrimaryCtaStyle(pressed, 56, isDark)}
                 >
                   <PlatformIcon
                     sfName="plus"
                     mdName="add"
                     size={20}
-                    color="#0B1120"
+                    color={isDark ? "#0B1120" : "#FFFFFF"}
                   />
                   <Text
                     style={{
                       fontSize: 17,
                       fontFamily: "Inter_700Bold",
-                      color: "#0B1120",
+                      color: isDark ? "#0B1120" : "#FFFFFF",
                     }}
                     numberOfLines={1}
                   >

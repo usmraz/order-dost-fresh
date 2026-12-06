@@ -98,17 +98,15 @@ export default function TotalPurchasesReportScreen() {
           )}`
         : "This Month";
 
-  const headerTint = isDark ? colors.surfaceInner : "#FFF1E5";
-  const headerTextColor = isDark ? colors.titleText : "#C2410C";
-  const pillBg = isDark ? "#252D3F" : "#FFF1E5";
-  const pillText = isDark ? "#FFB800" : "#C2410C";
-  const pillBorder = isDark
-    ? "rgba(255, 184, 0, 0.28)"
-    : "rgba(194, 65, 12, 0.18)";
-  const activeOrangeGradient = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
-  const inactiveFilterBg = isDark ? "#252D3F" : "#FFF1E5";
-  const inactiveFilterBorder = isDark ? "rgba(255,255,255,0.14)" : colors.divider;
-  const inactiveFilterText = isDark ? "#94A3B8" : "#5A6582";
+  const headerTint = colors.surfaceInner;
+  const headerTextColor = isDark ? colors.titleText : colors.primaryText;
+  const pillBg = colors.pillBg;
+  const pillText = isDark ? colors.amberText : colors.pillText;
+  const pillBorder = colors.border;
+  const activeOrangeGradient = `linear-gradient(to right, ${colors.primaryCtaStart} 0%, ${colors.primaryCtaEnd} 100%)`;
+  const inactiveFilterBg = isDark ? colors.tileBg : colors.pillBg;
+  const inactiveFilterBorder = colors.border;
+  const inactiveFilterText = colors.mutedForeground;
 
   const sortFieldLabels: Record<TotalPurchasesSortBy, string> = {
     amount: "By: Amount",
@@ -161,7 +159,7 @@ export default function TotalPurchasesReportScreen() {
               numberOfLines={1}
               style={[
                 styles.productsHeadlineCount,
-                { color: isDark ? "#FFB800" : "#C2410C" },
+                { color: isDark ? colors.amberText : colors.primaryText },
               ]}
             >
               {activeReport.totalProductsCount}
@@ -266,8 +264,8 @@ export default function TotalPurchasesReportScreen() {
                     style={[
                       styles.filterPill,
                       {
-                        backgroundColor: active ? "#FF7A00" : inactiveFilterBg,
-                        borderColor: active ? "#FF7A00" : inactiveFilterBorder,
+                        backgroundColor: active ? colors.primaryCtaStart : inactiveFilterBg,
+                        borderColor: active ? colors.primaryCtaStart : inactiveFilterBorder,
                         ...(active
                           ? process.env.EXPO_OS === "web"
                             ? ({ backgroundImage: activeOrangeGradient } as object)
@@ -281,7 +279,7 @@ export default function TotalPurchasesReportScreen() {
                       numberOfLines={1}
                       style={[
                         styles.filterPillText,
-                        { color: active ? "#0B1120" : inactiveFilterText },
+                        { color: active ? colors.primaryCtaText : inactiveFilterText },
                       ]}
                     >
                       {opt.label}
@@ -309,7 +307,7 @@ export default function TotalPurchasesReportScreen() {
                   Start Date
                 </Text>
                 <View style={styles.dateInputValRow}>
-                  <Feather name="calendar" size={13} color="#FF7A00" />
+                  <Feather name="calendar" size={13} color={colors.primary} />
                   <Text
                     numberOfLines={1}
                     style={[styles.dateInputVal, { color: colors.foreground }]}
@@ -334,7 +332,7 @@ export default function TotalPurchasesReportScreen() {
                   End Date
                 </Text>
                 <View style={styles.dateInputValRow}>
-                  <Feather name="calendar" size={13} color="#FF7A00" />
+                  <Feather name="calendar" size={13} color={colors.primary} />
                   <Text
                     numberOfLines={1}
                     style={[styles.dateInputVal, { color: colors.foreground }]}
@@ -367,8 +365,8 @@ export default function TotalPurchasesReportScreen() {
                     style={[
                       styles.filterPill,
                       {
-                        backgroundColor: active ? "#FF7A00" : inactiveFilterBg,
-                        borderColor: active ? "#FF7A00" : inactiveFilterBorder,
+                        backgroundColor: active ? colors.primaryCtaStart : inactiveFilterBg,
+                        borderColor: active ? colors.primaryCtaStart : inactiveFilterBorder,
                         ...(active
                           ? process.env.EXPO_OS === "web"
                             ? ({ backgroundImage: activeOrangeGradient } as object)
@@ -382,7 +380,7 @@ export default function TotalPurchasesReportScreen() {
                       numberOfLines={1}
                       style={[
                         styles.filterPillText,
-                        { color: active ? "#0B1120" : inactiveFilterText },
+                        { color: active ? colors.primaryCtaText : inactiveFilterText },
                       ]}
                     >
                       {cat}
@@ -410,8 +408,8 @@ export default function TotalPurchasesReportScreen() {
                     style={[
                       styles.filterPill,
                       {
-                        backgroundColor: active ? "#FF7A00" : inactiveFilterBg,
-                        borderColor: active ? "#FF7A00" : inactiveFilterBorder,
+                        backgroundColor: active ? colors.primaryCtaStart : inactiveFilterBg,
+                        borderColor: active ? colors.primaryCtaStart : inactiveFilterBorder,
                         ...(active
                           ? process.env.EXPO_OS === "web"
                             ? ({ backgroundImage: activeOrangeGradient } as object)
@@ -425,7 +423,7 @@ export default function TotalPurchasesReportScreen() {
                       numberOfLines={1}
                       style={[
                         styles.filterPillText,
-                        { color: active ? "#0B1120" : inactiveFilterText },
+                        { color: active ? colors.primaryCtaText : inactiveFilterText },
                       ]}
                     >
                       {mode}

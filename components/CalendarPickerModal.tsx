@@ -159,7 +159,7 @@ export function CalendarPickerModal({
                   <Text
                     style={[
                       styles.dayText,
-                      { color: isSelected ? "#fff" : colors.foreground },
+                      { color: isSelected ? colors.primaryForeground : colors.foreground },
                     ]}
                   >
                     {day}

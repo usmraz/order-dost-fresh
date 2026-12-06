@@ -8,6 +8,7 @@ import {
   Category,
 } from "@/constants/defaultData";
 import type { OrderItem, RevisionInfo } from "@/context/OrderContext";
+import type { SavedSmsProgress } from "@/utils/smsWorkflow";
 import { parseYMD, toYMD } from "@/utils/orderReport";
 import { normalizeCode } from "@/utils/priceListPdf";
 import type { TaxType } from "@/utils/taxRates";
@@ -162,6 +163,7 @@ export interface DraftOrder {
   totalDiscount: number;
   netTotal: number;
   revisedFrom?: RevisionInfo | null;
+  smsProgress?: SavedSmsProgress | null;
 }
 
 interface AppData {

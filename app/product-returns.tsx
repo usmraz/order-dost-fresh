@@ -172,7 +172,7 @@ export default function ProductReturnsRegisterScreen() {
                 <Text
                   style={[
                     styles.filterPillText,
-                    { color: active ? "#fff" : colors.pillText },
+                    { color: active ? colors.primaryForeground : colors.pillText },
                   ]}
                 >
                   {pill.label}
@@ -291,6 +291,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_500Medium",
     paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
   },
   filterRow: {
     flexDirection: "row",

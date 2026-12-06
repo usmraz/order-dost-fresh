@@ -304,6 +304,7 @@ export default function ArchiveScreen() {
       furtherTaxRate: draft.furtherTaxRate,
       revisedFrom: draft.revisedFrom ?? null,
       activeDraftId: draft.id,
+      smsProgress: draft.smsProgress ?? null,
     });
 
     router.push("/(tabs)");
@@ -348,7 +349,7 @@ export default function ArchiveScreen() {
                     activeTab === "sent"
                       ? isDark
                         ? "#FFB800"
-                        : "#FF7A00"
+                        : colors.primary
                       : colors.pillBg,
                 },
               ]}
@@ -385,7 +386,7 @@ export default function ArchiveScreen() {
                     activeTab === "drafts"
                       ? isDark
                         ? "#FFB800"
-                        : "#FF7A00"
+                        : colors.primary
                       : colors.pillBg,
                 },
               ]}
@@ -592,7 +593,7 @@ export default function ArchiveScreen() {
             <View style={styles.filterRow}>
               {MODE_FILTERS.map((filter) => {
                 const isSelected = modeFilter === filter;
-                const activeChipBg = isDark ? "#FFB800" : "#FF7A00";
+                const activeChipBg = isDark ? "#FFB800" : colors.primary;
                 const activeChipText = isDark ? "#141B2D" : "#FFFFFF";
                 return (
                   <TouchableOpacity
@@ -1112,7 +1113,6 @@ const styles = StyleSheet.create({
   viewDeliveryLinkText: {
     fontSize: 14,
     fontFamily: "Inter_500Medium",
-    color: "#FF7A00",
   },
   statsRow: { flexDirection: "row", alignItems: "center" },
   stat: { flex: 1, alignItems: "center", gap: 3 },

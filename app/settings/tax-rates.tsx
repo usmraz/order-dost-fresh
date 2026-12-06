@@ -453,6 +453,9 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 16,
     fontFamily: "Inter_700Bold",
   },

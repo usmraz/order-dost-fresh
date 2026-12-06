@@ -21,9 +21,9 @@ export function SortToggleButton({
   labelOverride,
 }: SortToggleButtonProps) {
   const { isDark } = useTheme();
-  const bg = isDark ? "#2B384E" : "#FFF1E5";
-  const textColor = isDark ? "#FFB800" : "#C2410C";
-  const borderColor = isDark ? "rgba(255, 184, 0, 0.28)" : "rgba(194, 65, 12, 0.18)";
+  const bg = isDark ? "#2B384E" : "#F2EAE0";
+  const textColor = isDark ? "#FFB800" : "#4A1D6E";
+  const borderColor = isDark ? "rgba(255, 184, 0, 0.28)" : "#E0D5C5";
   const label = labelOverride ?? (sortOrder === "desc" ? "Latest" : "Oldest");
 
   return (

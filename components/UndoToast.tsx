@@ -19,12 +19,12 @@ export function UndoToast() {
 
   const bottomOffset =
     Math.max(Platform.OS === "web" ? 16 : insets.bottom, 16) + 74;
-  const containerBg = isDark ? "#212838" : "#141B2D";
+  const containerBg = isDark ? "#212838" : "#2D163E";
   const borderColor = isDark
     ? "rgba(255, 184, 0, 0.35)"
-    : "rgba(255, 122, 0, 0.35)";
-  const accentBg = isDark ? "#FFB800" : "#FF7A00";
-  const accentTextColor = isDark ? "#141B2D" : "#FFFFFF";
+    : "rgba(245, 201, 40, 0.45)";
+  const accentBg = isDark ? "#FFB800" : "#F5C928";
+  const accentTextColor = isDark ? "#141B2D" : "#281A30";
 
   return (
     <View

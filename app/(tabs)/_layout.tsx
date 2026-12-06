@@ -11,17 +11,37 @@ function M3TabIcon({
   color,
   focused,
   pillColor,
+  isDark,
 }: {
   name: React.ComponentProps<typeof Feather>["name"];
   color: string;
   focused: boolean;
   pillColor: string;
+  isDark: boolean;
 }) {
   return (
     <View
       style={[
         styles.iconPill,
-        focused && { backgroundColor: pillColor },
+        focused && {
+          backgroundColor: pillColor,
+          borderWidth: 1,
+          borderColor: isDark
+            ? "rgba(255, 184, 0, 0.30)"
+            : "rgba(74, 29, 110, 0.16)",
+          shadowColor: isDark ? "#000000" : "#2D163E",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: isDark ? 0.28 : 0.10,
+          shadowRadius: 4,
+          elevation: 2,
+          ...(process.env.EXPO_OS !== "ios"
+            ? {
+                boxShadow: isDark
+                  ? "0 2px 6px rgba(0, 0, 0, 0.35)"
+                  : "0 2px 6px rgba(45, 22, 62, 0.12), -1px -1px 3px rgba(255, 255, 255, 0.75)",
+              }
+            : {}),
+        },
       ]}
     >
       <Feather name={name} size={22} color={color} />
@@ -30,13 +50,13 @@ function M3TabIcon({
 }
 
 export default function TabLayout() {
-  const { isDark } = useTheme();
+  const { isDark, colors } = useTheme();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
   const bottomOffset = Math.max(isWeb ? 16 : insets.bottom, 16);
-  const activePillColor = isDark ? "rgba(255, 184, 0, 0.14)" : "#FFF1E5";
-  const activeColor = isDark ? "#FFB800" : "#FF7A00";
-  const inactiveColor = isDark ? "#94A3B8" : "#5A6582";
+  const activePillColor = colors.tabActivePill;
+  const activeColor = colors.tabActive;
+  const inactiveColor = colors.tabInactive;
 
   return (
     <Tabs
@@ -73,13 +93,18 @@ export default function TabLayout() {
           borderCurve: "continuous",
           paddingTop: 6,
           paddingBottom: 6,
-          backgroundColor: isDark ? "#101522" : "#FFF9EF",
+          backgroundColor: colors.tabBarBg,
           borderTopWidth: 0,
           borderWidth: 1,
-          borderColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#FFF1E5",
+          borderColor: colors.tabBarBorder,
+          shadowColor: isDark ? "#000000" : "#2D163E",
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: isDark ? 0.38 : 0.12,
+          shadowRadius: 16,
+          elevation: 8,
           boxShadow: isDark
-            ? "0 8px 24px rgba(0, 0, 0, 0.45)"
-            : "0 6px 18px rgba(20, 27, 45, 0.08)",
+            ? "0 8px 24px rgba(0, 0, 0, 0.45), -2px -2px 8px rgba(255, 255, 255, 0.04)"
+            : "0 8px 22px rgba(45, 22, 62, 0.12), -3px -3px 10px rgba(255, 255, 255, 0.90)",
         },
       }}
     >
@@ -93,6 +118,7 @@ export default function TabLayout() {
               color={color}
               focused={focused}
               pillColor={activePillColor}
+              isDark={isDark}
             />
           ),
         }}
@@ -107,6 +133,7 @@ export default function TabLayout() {
               color={color}
               focused={focused}
               pillColor={activePillColor}
+              isDark={isDark}
             />
           ),
         }}
@@ -121,6 +148,7 @@ export default function TabLayout() {
               color={color}
               focused={focused}
               pillColor={activePillColor}
+              isDark={isDark}
             />
           ),
         }}
@@ -135,6 +163,7 @@ export default function TabLayout() {
               color={color}
               focused={focused}
               pillColor={activePillColor}
+              isDark={isDark}
             />
           ),
         }}
@@ -155,6 +184,7 @@ export default function TabLayout() {
               color={color}
               focused={focused}
               pillColor={activePillColor}
+              isDark={isDark}
             />
           ),
         }}

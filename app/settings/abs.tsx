@@ -570,7 +570,7 @@ export default function ABSManagerScreen() {
                 <View style={styles.policyDetails}>
                   <Text style={[styles.dateRange, { color: colors.mutedForeground }]}>
                     Valid: {formatDate(item.startDate)} to {formatDate(item.endDate)} | Discount:{" "}
-                    <Text style={{ color: "#b8860b", fontFamily: "Inter_700Bold" }}>
+                    <Text style={{ color: colors.amberText, fontFamily: "Inter_700Bold" }}>
                       {item.extraDiscountPercent}%
                     </Text>
                   </Text>
@@ -672,7 +672,7 @@ export default function ABSManagerScreen() {
                   onChangeText={(v) => setForm({ ...form, name: v })}
                   style={[
                     styles.fieldInput,
-                    { color: colors.foreground, borderColor: colors.border },
+                    { color: colors.foreground, borderColor: colors.input, backgroundColor: colors.inputBg },
                   ]}
                   placeholder="e.g. Kharif Season 2026"
                   placeholderTextColor={colors.mutedForeground}
@@ -689,7 +689,7 @@ export default function ABSManagerScreen() {
                   keyboardType="decimal-pad"
                   style={[
                     styles.fieldInput,
-                    { color: colors.foreground, borderColor: colors.border },
+                    { color: colors.foreground, borderColor: colors.input, backgroundColor: colors.inputBg },
                   ]}
                   placeholder="e.g. 5.25"
                   placeholderTextColor={colors.mutedForeground}
@@ -707,7 +707,7 @@ export default function ABSManagerScreen() {
                   keyboardType="decimal-pad"
                   style={[
                     styles.fieldInput,
-                    { color: colors.foreground, borderColor: colors.border },
+                    { color: colors.foreground, borderColor: colors.input, backgroundColor: colors.inputBg },
                   ]}
                   placeholder="e.g. 500000"
                   placeholderTextColor={colors.mutedForeground}
@@ -1202,10 +1202,13 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.5 },
   helpText: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 18 },
   fieldInput: {
+    height: 44,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
   },
@@ -1240,6 +1243,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_400Regular",
     paddingVertical: 0,
+    textAlignVertical: "center",
     includeFontPadding: false,
   },
   selectAllBtn: {

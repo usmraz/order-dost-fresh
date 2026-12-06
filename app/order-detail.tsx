@@ -342,7 +342,7 @@ export default function OrderDetailScreen() {
               disabled={sharingPdf}
               style={[
                 styles.actionBtn,
-                getPrimaryCtaStyle(false, 42),
+                getPrimaryCtaStyle(false, 42, isDark),
                 {
                   borderWidth: 0,
                   opacity: sharingPdf ? 0.7 : 1,
@@ -351,11 +351,11 @@ export default function OrderDetailScreen() {
               activeOpacity={0.85}
             >
               {sharingPdf ? (
-                <ActivityIndicator size="small" color="#0B1120" />
+                <ActivityIndicator size="small" color={colors.primaryCtaText} />
               ) : (
-                <Feather name="share-2" size={14} color="#0B1120" />
+                <Feather name="share-2" size={14} color={colors.primaryCtaText} />
               )}
-              <Text style={[styles.actionBtnText, { color: "#0B1120" }]}>
+              <Text style={[styles.actionBtnText, { color: colors.primaryCtaText }]}>
                 {sharingPdf ? "Exporting..." : "Share PDF for This Order"}
               </Text>
             </TouchableOpacity>
@@ -542,7 +542,7 @@ export default function OrderDetailScreen() {
               <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>
                 ABS Discount
               </Text>
-              <Text style={[styles.totalVal, { color: "#b8860b" }]}>
+              <Text style={[styles.totalVal, { color: colors.amberText }]}>
                 -{fmtRs(financials.absDiscount)}
               </Text>
             </View>
@@ -612,7 +612,7 @@ export default function OrderDetailScreen() {
                   styles.deliveryHeadline,
                   {
                     color:
-                      order.deliveryCheck.status === "OK" ? colors.success : "#b8860b",
+                      order.deliveryCheck.status === "OK" ? colors.success : colors.amberText,
                   },
                 ]}
               >
@@ -713,7 +713,7 @@ export default function OrderDetailScreen() {
                   {revisionSummary.diff.qtyChanged.map((q, idx) => (
                     <Text
                       key={`qty-${idx}`}
-                      style={[styles.diffLine, { color: "#b8860b" }]}
+                      style={[styles.diffLine, { color: colors.amberText }]}
                     >
                       Qty Changed: {q.productName} {q.oldQty} -&gt; {q.newQty}{" "}
                       {q.newQty === 1 ? "ctn" : "ctns"}
@@ -815,10 +815,10 @@ export default function OrderDetailScreen() {
             <View style={styles.modalBtnsRow}>
               <TouchableOpacity
                 onPress={handleCopySms}
-                style={[styles.modalBtn, getPrimaryCtaStyle(false, 44)]}
+                style={[styles.modalBtn, getPrimaryCtaStyle(false, 44, isDark)]}
               >
-                <Feather name={copied ? "check" : "copy"} size={14} color="#0B1120" />
-                <Text style={styles.modalBtnTextWhite}>
+                <Feather name={copied ? "check" : "copy"} size={14} color={colors.primaryCtaText} />
+                <Text style={[styles.modalBtnTextWhite, { color: colors.primaryCtaText }]}>
                   {copied ? "Copied!" : "Copy SMS"}
                 </Text>
               </TouchableOpacity>

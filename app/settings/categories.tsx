@@ -154,11 +154,11 @@ export default function CategoryManagerScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => handleSave(cat)}
-                      style={[styles.saveBtn, getPrimaryCtaStyle(false, 46)]}
+                      style={[styles.saveBtn, getPrimaryCtaStyle(false, 46, isDark)]}
                       activeOpacity={0.8}
                     >
-                      <Feather name="check" size={16} color="#0B1120" />
-                      <Text style={styles.saveBtnText}>Save</Text>
+                      <Feather name="check" size={16} color={colors.primaryCtaText} />
+                      <Text style={[styles.saveBtnText, { color: colors.primaryCtaText }]}>Save</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -246,6 +246,8 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     padding: 0,
     margin: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
   },
   pctSign: { fontSize: 20, fontFamily: "Inter_700Bold" },
   errorRow: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10 },

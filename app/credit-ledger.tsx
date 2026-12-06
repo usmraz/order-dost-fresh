@@ -300,13 +300,13 @@ export default function CreditLedgerScreen() {
   };
 
   const openCount = counts.Unpaid + counts.Partial;
-  const headerTint = isDark ? colors.surfaceInner : "#FFF1E5";
-  const headerTextColor = isDark ? colors.titleText : "#C2410C";
-  const activeOrangeGradient = "linear-gradient(to right, #FF7A00 0%, #FFB800 100%)";
-  const inactiveTabBg = isDark ? "#252D3F" : "#FFFFFF";
-  const inactiveTabBorder = isDark ? "rgba(255,255,255,0.14)" : colors.divider;
-  const inactiveTabText = isDark ? "#94A3B8" : "#5A6582";
-  const warmAccentText = isDark ? "#FFB800" : "#C2410C";
+  const headerTint = colors.surfaceInner;
+  const headerTextColor = isDark ? colors.titleText : colors.primaryText;
+  const activeOrangeGradient = `linear-gradient(to right, ${colors.primaryCtaStart} 0%, ${colors.primaryCtaEnd} 100%)`;
+  const inactiveTabBg = isDark ? colors.tileBg : colors.card;
+  const inactiveTabBorder = colors.border;
+  const inactiveTabText = colors.mutedForeground;
+  const warmAccentText = isDark ? colors.amberText : colors.primaryText;
 
   return (
     <ScreenBackground>
@@ -427,8 +427,8 @@ export default function CreditLedgerScreen() {
                   style={[
                     styles.filterPill,
                     {
-                      backgroundColor: active ? "#FF7A00" : inactiveTabBg,
-                      borderColor: active ? "#FF7A00" : inactiveTabBorder,
+                      backgroundColor: active ? colors.primaryCtaStart : inactiveTabBg,
+                      borderColor: active ? colors.primaryCtaStart : inactiveTabBorder,
                       ...(active
                         ? process.env.EXPO_OS === "web"
                           ? ({ backgroundImage: activeOrangeGradient } as object)
@@ -442,7 +442,7 @@ export default function CreditLedgerScreen() {
                     numberOfLines={1}
                     style={[
                       styles.filterPillText,
-                      { color: active ? "#0B1120" : inactiveTabText },
+                      { color: active ? colors.primaryCtaText : inactiveTabText },
                     ]}
                   >
                     {tab} ({counts[tab]})
@@ -671,10 +671,10 @@ export default function CreditLedgerScreen() {
                     });
                   }
                 }}
-                style={[styles.modalBtnPrimary, getPrimaryCtaStyle(false, 46)]}
+                style={[styles.modalBtnPrimary, getPrimaryCtaStyle(false, 46, isDark)]}
                 activeOpacity={0.85}
               >
-                <Text style={[styles.modalBtnPrimaryText, { color: "#0B1120" }]}>
+                <Text style={[styles.modalBtnPrimaryText, { color: colors.primaryCtaText }]}>
                   View Details
                 </Text>
               </TouchableOpacity>
@@ -832,10 +832,10 @@ export default function CreditLedgerScreen() {
             <View style={styles.modalActions}>
               <TouchableOpacity
                 onPress={handleConfirmPartialPayment}
-                style={[styles.modalBtnPrimary, getPrimaryCtaStyle(false, 44)]}
+                style={[styles.modalBtnPrimary, getPrimaryCtaStyle(false, 44, isDark)]}
                 activeOpacity={0.85}
               >
-                <Text style={[styles.modalBtnPrimaryText, { color: "#0B1120" }]}>
+                <Text style={[styles.modalBtnPrimaryText, { color: colors.primaryCtaText }]}>
                   Confirm Payment
                 </Text>
               </TouchableOpacity>
@@ -1017,6 +1017,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 15,
     fontFamily: "Inter_700Bold",
+    textAlignVertical: "center",
+    includeFontPadding: false,
   },
   quickFillRow: { flexDirection: "row", gap: 6 },
   quickFillBtn: {

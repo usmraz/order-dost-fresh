@@ -997,6 +997,8 @@ export default function DeliveryCheckScreen() {
                   <TextInput
                     value={row.receivedText}
                     onChangeText={(text) => handleReceivedChange(row.productCode, text)}
+                    placeholder="0"
+                    placeholderTextColor={colors.mutedForeground}
                     keyboardType="numeric"
                     selectTextOnFocus
                     editable={!isReadOnly && row.batches.length === 1}
@@ -1004,9 +1006,10 @@ export default function DeliveryCheckScreen() {
                       styles.qtyInput,
                       {
                         color: colors.foreground,
-                        borderColor: !hasValidQty ? colors.destructive : colors.border,
+                        borderColor: !hasValidQty ? colors.destructive : colors.input,
                         backgroundColor:
-                          row.batches.length > 1 ? colors.secondary : colors.background,
+                          row.batches.length > 1 ? colors.secondary : colors.inputBg,
+                        opacity: isReadOnly ? 0.6 : 1,
                       },
                     ]}
                   />
@@ -1043,8 +1046,9 @@ export default function DeliveryCheckScreen() {
                     style={[
                       styles.reasonDropdown,
                       {
-                        backgroundColor: colors.background,
-                        borderColor: missingReason ? colors.destructive : colors.border,
+                        backgroundColor: colors.inputBg,
+                        borderColor: missingReason ? colors.destructive : colors.input,
+                        opacity: isReadOnly ? 0.6 : 1,
                       },
                     ]}
                     activeOpacity={0.8}
@@ -1102,8 +1106,8 @@ export default function DeliveryCheckScreen() {
                           styles.batchInput,
                           {
                             color: colors.foreground,
-                            borderColor: colors.border,
-                            backgroundColor: colors.background,
+                            borderColor: colors.input,
+                            backgroundColor: colors.inputBg,
                           },
                         ]}
                       />
@@ -1126,8 +1130,8 @@ export default function DeliveryCheckScreen() {
                           style={[
                             styles.expiryBtn,
                             {
-                              borderColor: batch.expiryDate ? colors.primary : colors.border,
-                              backgroundColor: colors.background,
+                              borderColor: batch.expiryDate ? colors.primary : colors.input,
+                              backgroundColor: colors.inputBg,
                             },
                           ]}
                           activeOpacity={0.8}
@@ -1191,8 +1195,8 @@ export default function DeliveryCheckScreen() {
                                 batch.qtyText.trim() === "" ||
                                 (parseInt(batch.qtyText, 10) || 0) <= 0
                                   ? colors.destructive
-                                  : colors.border,
-                              backgroundColor: colors.background,
+                                  : colors.input,
+                              backgroundColor: colors.inputBg,
                             },
                           ]}
                         />
@@ -1557,7 +1561,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     textAlignVertical: "center",
     includeFontPadding: false,
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: "Inter_700Bold",
   },
   tickBox: {
@@ -1650,7 +1654,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     textAlignVertical: "center",
     includeFontPadding: false,
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: "Inter_700Bold",
   },
   batchActionWrap: { width: 38, justifyContent: "flex-end", alignItems: "center" },

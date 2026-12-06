@@ -242,7 +242,7 @@ export default function BulkTaxListScreen() {
           style={[
             styles.bulkBar,
             {
-              backgroundColor: isDark ? "rgba(255,122,0,0.14)" : "#FFF3E0",
+              backgroundColor: isDark ? "rgba(255,184,0,0.14)" : colors.heroTintBg,
               borderBottomColor: colors.divider,
             },
           ]}
@@ -252,7 +252,7 @@ export default function BulkTaxListScreen() {
           </Text>
           <TouchableOpacity
             onPress={() => handleBulkApplySelected("Taxable")}
-            style={[styles.bulkBtn, { backgroundColor: "#FF7A00" }]}
+            style={[styles.bulkBtn, { backgroundColor: colors.primary }]}
             activeOpacity={0.85}
           >
             <Text style={styles.bulkBtnText}>Set Taxable</Text>
@@ -345,7 +345,7 @@ export default function BulkTaxListScreen() {
                   onPress={() => setProductTax(item.code, "Taxable")}
                   style={[
                     styles.segOption,
-                    isTaxable && { backgroundColor: "#FF7A00" },
+                    isTaxable && { backgroundColor: colors.primary },
                   ]}
                   activeOpacity={0.8}
                 >
@@ -376,7 +376,7 @@ export default function BulkTaxListScreen() {
         style={[
           styles.footer,
           {
-            backgroundColor: isDark ? "#101522" : "#FFF9EF",
+            backgroundColor: colors.background,
             borderTopColor: colors.divider,
             paddingBottom: footerPad,
           },
@@ -409,6 +409,9 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 14,
     fontFamily: "Inter_400Regular",
   },

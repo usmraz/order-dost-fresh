@@ -34,15 +34,15 @@ interface AdminContactCardProps {
 export function AdminContactCard({ deviceId, isDark = false }: AdminContactCardProps) {
   const [copiedPhone, setCopiedPhone] = useState(false);
 
-  const titleColor = isDark ? "#FFFFFF" : "#141B2D";
-  const bodyColor = isDark ? "#E2E8F0" : "#141B2D";
-  const mutedColor = isDark ? "#94A3B8" : "#5A6582";
-  const sectionHeadingColor = isDark ? "#FFB800" : "#C2410C";
-  const infoBoxBg = isDark ? "#181F2E" : "#FFF9EF";
-  const infoBoxBorder = isDark ? "rgba(255,255,255,0.1)" : "#FFF1E5";
-  const secondaryBg = isDark ? "#252D3F" : "#FFFFFF";
-  const secondaryBorder = isDark ? "rgba(255,255,255,0.14)" : "#E6D7C3";
-  const secondaryTextColor = isDark ? "#FFFFFF" : "#141B2D";
+  const titleColor = isDark ? "#FFFFFF" : "#2D163E";
+  const bodyColor = isDark ? "#E2E8F0" : "#2D163E";
+  const mutedColor = isDark ? "#94A3B8" : "#6B5878";
+  const sectionHeadingColor = isDark ? "#FFB800" : "#4A1D6E";
+  const infoBoxBg = isDark ? "#181F2E" : "#F3ECE0";
+  const infoBoxBorder = isDark ? "rgba(255,255,255,0.1)" : "#E0D5C5";
+  const secondaryBg = isDark ? "#252D3F" : "#FFFDF8";
+  const secondaryBorder = isDark ? "rgba(255,255,255,0.14)" : "#E0D5C5";
+  const secondaryTextColor = isDark ? "#FFFFFF" : "#2D163E";
 
   const handleOpenWhatsApp = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

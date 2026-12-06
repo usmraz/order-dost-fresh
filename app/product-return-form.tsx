@@ -577,7 +577,7 @@ export default function ProductReturnFormScreen() {
               }}
               style={[
                 styles.pickerBtn,
-                { backgroundColor: colors.background, borderColor: colors.border },
+                { backgroundColor: colors.inputBg, borderColor: colors.input },
               ]}
               activeOpacity={0.8}
             >
@@ -614,7 +614,7 @@ export default function ProductReturnFormScreen() {
                     <Text
                       style={[
                         styles.reasonChipText,
-                        { color: active ? "#fff" : colors.pillText },
+                        { color: active ? colors.primaryForeground : colors.pillText },
                       ]}
                     >
                       {r}
@@ -664,7 +664,7 @@ export default function ProductReturnFormScreen() {
               }}
               style={[
                 styles.pickerBtn,
-                { backgroundColor: colors.background, borderColor: colors.border },
+                { backgroundColor: colors.inputBg, borderColor: colors.input },
               ]}
               activeOpacity={0.8}
             >
@@ -719,8 +719,8 @@ export default function ProductReturnFormScreen() {
                           style={[
                             styles.batchPickerBtn,
                             {
-                              backgroundColor: colors.card,
-                              borderColor: colors.border,
+                              backgroundColor: colors.inputBg,
+                              borderColor: colors.input,
                             },
                           ]}
                           activeOpacity={0.8}
@@ -810,8 +810,8 @@ export default function ProductReturnFormScreen() {
                                   color: colors.foreground,
                                   borderColor: exceeds
                                     ? colors.destructive
-                                    : colors.border,
-                                  backgroundColor: colors.card,
+                                    : colors.input,
+                                  backgroundColor: colors.inputBg,
                                 },
                               ]}
                             />
@@ -882,8 +882,8 @@ export default function ProductReturnFormScreen() {
                 styles.textInput,
                 {
                   color: colors.foreground,
-                  borderColor: colors.border,
-                  backgroundColor: colors.background,
+                  borderColor: colors.input,
+                  backgroundColor: colors.inputBg,
                 },
               ]}
             />
@@ -903,8 +903,8 @@ export default function ProductReturnFormScreen() {
                 styles.notesInput,
                 {
                   color: colors.foreground,
-                  borderColor: colors.border,
-                  backgroundColor: colors.background,
+                  borderColor: colors.input,
+                  backgroundColor: colors.inputBg,
                 },
               ]}
             />
@@ -961,8 +961,8 @@ export default function ProductReturnFormScreen() {
                 styles.textInput,
                 {
                   color: colors.foreground,
-                  borderColor: colors.border,
-                  backgroundColor: colors.background,
+                  borderColor: colors.input,
+                  backgroundColor: colors.inputBg,
                 },
               ]}
             />
@@ -1145,7 +1145,7 @@ const styles = StyleSheet.create({
   batchTopRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   batchPickerBtn: {
     flex: 1,
-    height: 36,
+    height: 38,
     borderRadius: 8,
     borderWidth: 1,
     paddingHorizontal: 10,
@@ -1157,7 +1157,7 @@ const styles = StyleSheet.create({
   batchPickerText: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold" },
   smallIconBtn: {
     width: 34,
-    height: 36,
+    height: 38,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: "center",
@@ -1174,12 +1174,15 @@ const styles = StyleSheet.create({
   qtyPrefix: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   qtyInput: {
     width: 68,
-    height: 36,
+    height: 38,
     borderRadius: 8,
     borderWidth: 1,
+    paddingVertical: 0,
     paddingHorizontal: 8,
     textAlign: "center",
-    fontSize: 13,
+    textAlignVertical: "center",
+    includeFontPadding: false,
+    fontSize: 15,
     fontFamily: "Inter_700Bold",
   },
   errorHint: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
@@ -1207,7 +1210,10 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 10,
     borderWidth: 1,
+    paddingVertical: 0,
     paddingHorizontal: 12,
+    textAlignVertical: "center",
+    includeFontPadding: false,
     fontSize: 13,
     fontFamily: "Inter_600SemiBold",
   },
