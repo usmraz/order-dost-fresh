@@ -495,7 +495,7 @@ export default function WelcomeScreen() {
       mdName: "bar-chart",
       onPress: () => {
         Haptics.selectionAsync();
-        router.push("/reports" as Href);
+        router.push("/(tabs)/reports" as Href);
       },
     },
     {
@@ -1926,42 +1926,68 @@ export default function WelcomeScreen() {
             </Text>
           </View>
 
-          {showRefreshInHeader && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {showRefreshInHeader && (
+              <Pressable
+                onPress={handleRefresh}
+                accessibilityLabel="Refresh Overview"
+                style={({ pressed }) => ({
+                  width: 36,
+                  height: 36,
+                  backgroundColor: refreshedNotice
+                    ? t.successTintBg
+                    : isDark
+                      ? "#232B3E"
+                      : "#F2EAE0",
+                  ...getEmbossedSurfaceStyle(isDark, pressed, 999),
+                  borderColor: refreshedNotice
+                    ? t.success
+                    : isDark
+                      ? "rgba(255,255,255,0.12)"
+                      : "#E0D5C5",
+                  alignItems: "center",
+                  justifyContent: "center",
+                })}
+              >
+                <PlatformIcon
+                  sfName={refreshedNotice ? "checkmark" : "arrow.clockwise"}
+                  mdName={refreshedNotice ? "check" : "refresh"}
+                  size={18}
+                  color={
+                    refreshedNotice
+                      ? t.success
+                      : isDark
+                        ? "#FFFFFF"
+                        : "#2D163E"
+                  }
+                />
+              </Pressable>
+            )}
+
             <Pressable
-              onPress={handleRefresh}
-              accessibilityLabel="Refresh Overview"
+              onPress={() => {
+                Haptics.selectionAsync();
+                router.push("/(tabs)/settings");
+              }}
+              accessibilityLabel="Settings"
               style={({ pressed }) => ({
                 width: 36,
                 height: 36,
-                backgroundColor: refreshedNotice
-                  ? t.successTintBg
-                  : isDark
-                    ? "#232B3E"
-                    : "#F2EAE0",
+                backgroundColor: isDark ? "#232B3E" : "#F2EAE0",
                 ...getEmbossedSurfaceStyle(isDark, pressed, 999),
-                borderColor: refreshedNotice
-                  ? t.success
-                  : isDark
-                    ? "rgba(255,255,255,0.12)"
-                    : "#E0D5C5",
+                borderColor: isDark ? "rgba(255,255,255,0.12)" : "#E0D5C5",
                 alignItems: "center",
                 justifyContent: "center",
               })}
             >
               <PlatformIcon
-                sfName={refreshedNotice ? "checkmark" : "arrow.clockwise"}
-                mdName={refreshedNotice ? "check" : "refresh"}
+                sfName="gearshape"
+                mdName="settings"
                 size={18}
-                color={
-                  refreshedNotice
-                    ? t.success
-                    : isDark
-                      ? "#FFFFFF"
-                      : "#2D163E"
-                }
+                color={isDark ? "#FFFFFF" : "#2D163E"}
               />
             </Pressable>
-          )}
+          </View>
         </View>
 
         <View

@@ -169,6 +169,21 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="reports"
+        options={{
+          title: "Reports",
+          tabBarIcon: ({ color, focused }) => (
+            <M3TabIcon
+              name="pie-chart"
+              color={color}
+              focused={focused}
+              pillColor={activePillColor}
+              isDark={isDark}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="archive"
         options={{
           href: null,
@@ -177,16 +192,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: "Settings",
-          tabBarIcon: ({ color, focused }) => (
-            <M3TabIcon
-              name="settings"
-              color={color}
-              focused={focused}
-              pillColor={activePillColor}
-              isDark={isDark}
-            />
-          ),
+          href: null,
         }}
       />
     </Tabs>

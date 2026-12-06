@@ -80,7 +80,7 @@ export default function SettingsScreen() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Settings" />
+      <ScreenHeader title="Settings" showBack />
 
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: tabBarHeight + 24 }]}
@@ -116,59 +116,6 @@ export default function SettingsScreen() {
             label="Home Screen Settings"
             subtitle="Show or hide sections on Home"
             onPress={() => router.push("/settings/home")}
-          />
-        </View>
-
-        {/* Reports */}
-        <View style={[getCardStyle(isDark, 18), styles.section]}>
-          <SectionHeader>REPORTS</SectionHeader>
-          <MenuItem
-            icon="file-text"
-            label="Order Report"
-            subtitle="Orders table, details & A4 PDF export"
-            onPress={() => router.push("/order-report")}
-          />
-          <MenuItem
-            icon="trending-up"
-            label="Total Purchases Report"
-            subtitle="Date, mode, ABS & credit due status"
-            onPress={() => router.push("/total-purchases-report")}
-          />
-          <MenuItem
-            icon="award"
-            label="Target vs Achievement Report"
-            subtitle="Month-wise target vs actual purchases"
-            onPress={() => router.push("/target-achievement-report")}
-          />
-          <MenuItem
-            icon="credit-card"
-            label="Purchases by Payment Mode"
-            subtitle="Monthly net totals by Cash, ABS, Credit & BG"
-            onPress={() => router.push("/purchases-by-payment-mode")}
-          />
-          <MenuItem
-            icon="layers"
-            label="Purchases by Category"
-            subtitle="Monthly net totals by product category"
-            onPress={() => router.push("/purchases-by-category")}
-          />
-          <MenuItem
-            icon="star"
-            label="Purchases by ABS Policy"
-            subtitle="Monthly net totals grouped by ABS policy"
-            onPress={() => router.push("/purchases-by-abs-policy")}
-          />
-          <MenuItem
-            icon="clock"
-            label="Credit Ledger"
-            subtitle="90-day credit payables, due dates & mark paid"
-            onPress={() => router.push("/credit-ledger")}
-          />
-          <MenuItem
-            icon="percent"
-            label="Sales Tax Report"
-            subtitle="Month-wise Sales Tax, Further Tax & WHT breakdown"
-            onPress={() => router.push("/sales-tax-report")}
           />
         </View>
 
